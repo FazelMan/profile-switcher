@@ -78,6 +78,15 @@ async function launchApp(): Promise<{ app: ElectronApplication; page: Page }> {
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
+  // The window is created hidden and shown on ready-to-show. A screenshot
+  // taken before that fails ("Unable to capture screenshot") on slow runners.
+  await expect
+    .poll(() =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some((window) => window.isVisible()),
+      ),
+    )
+    .toBe(true);
   return { app, page };
 }
 
