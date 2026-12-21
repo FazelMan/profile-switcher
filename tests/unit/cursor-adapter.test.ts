@@ -101,6 +101,13 @@ describe('Cursor adapter', () => {
       version: '1.7.52',
     });
     expect((await adapter.detect(fakeSystem())).status).toBe('not-found');
+    const downloads = fakeSystem({
+      files: fakeFiles({
+        '/home/tester/Downloads': 'dir',
+        '/home/tester/Downloads/Cursor-9.9.9-x86_64.AppImage': 'exec',
+      }),
+    });
+    expect((await adapter.detect(downloads)).status).toBe('not-found');
   });
 
   it('finds the macOS bundle and the Windows user install', async () => {

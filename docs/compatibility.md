@@ -319,7 +319,7 @@ Without `--extensions-dir`, extensions would come from the shared
   directly. Linux: the application binary (`/usr/share/cursor/cursor` from the
   .deb/.rpm package, or `/opt/Cursor`, `/opt/cursor`) or a
   `Cursor-<version>-*.AppImage` in `~/Applications`, `~/AppImages`,
-  `~/.local/bin`, `~/Downloads`, or `/opt` (the newest one) is started
+  `~/.local/bin`, or `/opt` (the newest one) is started
   directly, with Profile Switcher's own `APPIMAGE`, `APPDIR`, `ARGV0`, `OWD`,
   `CHROME_DESKTOP`, and `ELECTRON_RUN_AS_NODE` removed.
 - The version comes from `Info.plist` (macOS), `resources/app/package.json`

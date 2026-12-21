@@ -150,6 +150,13 @@ A separate profile does not create a separate subscription. Plans, usage
 limits, organization policies, and entitlements are controlled by the target
 application and the account you sign in with — not by Profile Switcher.
 
+Profiles are **not a security boundary** between each other. Every profile runs
+as your own operating-system user, so a program running in one profile — for
+example a coding agent running a shell command — can read the folders, and the
+stored sign-ins, of your other profiles, just as it can read the rest of your
+home folder. Use a separate operating-system user, container, or virtual
+machine when accounts must be protected from each other.
+
 ## Install
 
 Download the installer for your system from the

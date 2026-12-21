@@ -96,7 +96,11 @@ export class CursorAdapter implements AppAdapter {
     ];
   }
 
-  /** Folders where Linux users usually keep a downloaded Cursor AppImage. */
+  /**
+   * Folders where Linux users usually keep a Cursor AppImage. Not Downloads:
+   * files land there from the browser and from unpacked archives (which keep
+   * the executable bit), and the newest-looking name would be started.
+   */
   private appImageFolders(system: SystemContext): string[] {
     const p = pathApiFor('linux');
     const home = system.homeDir;
@@ -104,7 +108,6 @@ export class CursorAdapter implements AppAdapter {
       p.join(home, 'Applications'),
       p.join(home, 'AppImages'),
       p.join(home, '.local', 'bin'),
-      p.join(home, 'Downloads'),
       '/opt',
     ];
   }
