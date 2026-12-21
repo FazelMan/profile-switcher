@@ -7,6 +7,8 @@ section matching the pushed tag as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Added
 
 - **Grok Build** profiles (xAI's terminal coding agent, `grok`): each profile
@@ -21,7 +23,6 @@ section matching the pushed tag as the GitHub Release notes.
   sign-in) and extensions folder (`--extensions-dir`), so several accounts can
   run side by side. An optional folder is opened in Cursor. macOS, Windows, and
   Linux (.deb/.rpm package or AppImage).
-
 - **A required step before a profile's first sign-in.** Sign-in pages approve
   whichever account the browser is signed in to, so signing in Work from the
   browser used for Personal gave Work the same account or signed Personal out.
@@ -31,9 +32,10 @@ section matching the pushed tag as the GitHub Release notes.
   only Safari), a warning names the profiles at risk, continuing needs explicit
   acceptance, and **Check again** picks up a changed or newly installed
   browser. Existing profiles show the step once.
-- **Claude Desktop sign-ins cannot land in another profile's window:** the
-  `claude://` link reaches only one open Claude Desktop, so other Claude
-  Desktop profiles are closed, after confirmation, before a first sign-in.
+- **Claude Desktop sign-ins kept apart:** the `claude://` link reaches only one
+  open Claude Desktop, so other Claude Desktop profiles started by Profile
+  Switcher are closed, after confirmation, before a first sign-in. Quit a
+  Claude Desktop you opened yourself; Profile Switcher cannot see it.
 - **Same-account warning:** Verify says when another profile is signed in to
   the same account (Claude Code, Cursor Agent CLI).
 - **Cursor Agent CLI** (`cursor-agent`). Experimental, opt-in own sign-ins on
@@ -58,6 +60,12 @@ section matching the pushed tag as the GitHub Release notes.
   files are upgraded automatically; older versions open them read-only.
 - Desktop applications can now be launched on Linux. They are started
   directly, without Profile Switcher's own AppImage and Electron variables.
+
+### Not verified yet
+
+- Signing in with two real accounts per application, and Grok Build, Cursor,
+  and the new sign-in step on real macOS and Windows computers. Automated
+  tests use stand-in applications. Steps: `docs/manual-test-plan.md`.
 
 ## [0.3.0] - 2026-10-10
 
@@ -177,7 +185,8 @@ First public preview.
   spawned process starts with only stdin, stdout, and stderr open, so no
   Electron descriptors leak into launched applications.
 
-[Unreleased]: https://github.com/FazelMan/profile-switcher/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/FazelMan/profile-switcher/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/FazelMan/profile-switcher/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/FazelMan/profile-switcher/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/FazelMan/profile-switcher/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FazelMan/profile-switcher/releases/tag/v0.1.0
