@@ -20,18 +20,20 @@ in with.
 
 ## Matrix
 
-| Application    | OS                    | Isolation                                                                                                    | Concurrent profiles      | Launch                                                                     | "Running" detection                                                      | Running process's folder checked                                  |
-| -------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Claude Code    | Linux x64             | **Supported** (documented; see evidence)                                                                     | **Supported**            | New terminal window, or copy command                                       | PID recorded by the launched shell + `/proc` identity                    | Yes (`/proc/<pid>/environ`)                                       |
-| Claude Code    | macOS (arm64, x64)    | **Supported** (documented)                                                                                   | **Supported**            | New Terminal/iTerm window, or copy command                                 | PID recorded by the launched shell + `ps` identity                       | No (macOS hides it); set at launch                                |
-| Claude Code    | Windows x64           | **Supported** (documented)                                                                                   | **Supported**            | New console window, or copy command                                        | Native `claude.exe`: process handle. npm `claude.cmd`: not tracked       | No (Windows hides it); set at launch                              |
-| Claude Desktop | macOS, Windows        | **Unsupported** (default profile)                                                                            | **Unsupported**          | Shared launch, labeled "Open (shared)"                                     | macOS: not tracked. Windows: process handle                              | n/a                                                               |
-| Claude Desktop | macOS, Windows        | **Experimental, opt-in** (own folder; undocumented) — **Needs verification** until you record your own check | Possible, not guaranteed | `--user-data-dir=<folder>` as last argument (macOS: `open -n -a … --args`) | Main process found by its folder argument (`ps` / CIM), helpers excluded | Yes: the folder is read back from the main process's command line |
-| Claude Desktop | Linux                 | **Unsupported** (no official build)                                                                          | **Unsupported**          | Not available                                                              | n/a                                                                      | n/a                                                               |
-| Codex CLI      | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `codex.cmd` on Windows: not tracked)            | Linux: yes (`CODEX_HOME`)                                         |
-| Gemini CLI     | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `gemini.cmd` on Windows: not tracked)           | Linux: yes (`GEMINI_CLI_HOME`)                                    |
-| Grok Build     | macOS, Windows, Linux | **Supported** (documented; checked against the source, not yet run)                                          | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code                                                      | Linux: yes (`GROK_HOME`)                                          |
-| Cursor         | macOS, Windows, Linux | **Supported** (`--user-data-dir`, Cursor's own option; sign-in location not documented)                      | **Supported**            | `--extensions-dir`, then `--user-data-dir=<folder>/data` as last argument  | Main process found by its folder argument, helpers excluded              | Yes: the folder is read back from the main process's command line |
+| Application      | OS                    | Isolation                                                                                                    | Concurrent profiles      | Launch                                                                     | "Running" detection                                                      | Running process's folder checked                                  |
+| ---------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| Claude Code      | Linux x64             | **Supported** (documented; see evidence)                                                                     | **Supported**            | New terminal window, or copy command                                       | PID recorded by the launched shell + `/proc` identity                    | Yes (`/proc/<pid>/environ`)                                       |
+| Claude Code      | macOS (arm64, x64)    | **Supported** (documented)                                                                                   | **Supported**            | New Terminal/iTerm window, or copy command                                 | PID recorded by the launched shell + `ps` identity                       | No (macOS hides it); set at launch                                |
+| Claude Code      | Windows x64           | **Supported** (documented)                                                                                   | **Supported**            | New console window, or copy command                                        | Native `claude.exe`: process handle. npm `claude.cmd`: not tracked       | No (Windows hides it); set at launch                              |
+| Claude Desktop   | macOS, Windows        | **Unsupported** (default profile)                                                                            | **Unsupported**          | Shared launch, labeled "Open (shared)"                                     | macOS: not tracked. Windows: process handle                              | n/a                                                               |
+| Claude Desktop   | macOS, Windows        | **Experimental, opt-in** (own folder; undocumented) — **Needs verification** until you record your own check | Possible, not guaranteed | `--user-data-dir=<folder>` as last argument (macOS: `open -n -a … --args`) | Main process found by its folder argument (`ps` / CIM), helpers excluded | Yes: the folder is read back from the main process's command line |
+| Claude Desktop   | Linux                 | **Unsupported** (no official build)                                                                          | **Unsupported**          | Not available                                                              | n/a                                                                      | n/a                                                               |
+| Codex CLI        | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `codex.cmd` on Windows: not tracked)            | Linux: yes (`CODEX_HOME`)                                         |
+| Gemini CLI       | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `gemini.cmd` on Windows: not tracked)           | Linux: yes (`GEMINI_CLI_HOME`)                                    |
+| Grok Build       | macOS, Windows, Linux | **Supported** (documented; checked against the source, not yet run)                                          | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code                                                      | Linux: yes (`GROK_HOME`)                                          |
+| Cursor           | macOS, Windows, Linux | **Supported** (`--user-data-dir`, Cursor's own option; sign-in location not documented)                      | **Supported**            | `--extensions-dir`, then `--user-data-dir=<folder>/data` as last argument  | Main process found by its folder argument, helpers excluded              | Yes: the folder is read back from the main process's command line |
+| Cursor Agent CLI | macOS, Windows        | **Unsupported** (shared sign-in)                                                                             | n/a                      | New terminal window, or copy command                                       | Same as Claude Code                                                      | n/a                                                               |
+| Cursor Agent CLI | Linux                 | **Experimental, opt-in** (undocumented; verified with a stand-in server)                                     | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code                                                      | Yes                                                               |
 
 "Documented" means the vendor documents the mechanism. Device verification
 status is listed below; macOS and Windows builds are compiled and unit-tested
@@ -336,9 +338,7 @@ Without `--extensions-dir`, extensions would come from the shared
 - `~/.cursor` (global MCP servers in `mcp.json`, the Cursor command-line agent)
   and OS keychain items are shared by every profile.
 - Project files (`.cursor/`, `AGENTS.md`) apply to every profile.
-- The Cursor command-line agent (`cursor-agent`) is not supported yet: on macOS
-  it keeps its sign-in in the OS keychain, which `CURSOR_CONFIG_DIR` does not
-  change.
+- The Cursor Agent CLI keeps its own sign-in; see below.
 
 ### Evidence
 
@@ -348,16 +348,74 @@ Without `--extensions-dir`, extensions would come from the shared
 | Profile Switcher's `APPIMAGE` does not reach Cursor                                                          | same                            | Passing              |
 | A real Cursor on any OS; sign-in with two real accounts                                                      | —                               | **Not verified yet** |
 
+## Cursor Agent CLI
+
+### Mechanism
+
+`cursor-agent` stores its sign-in outside its configuration folder. From the
+code of version 2026.12.15: macOS Keychain entries (`cursor-access-token`,
+account `cursor-user`); on Linux the desktop keyring, or
+`$XDG_CONFIG_HOME/cursor/auth.json`; on Windows an encrypted file in
+`%APPDATA%\\Cursor`. `CURSOR_CONFIG_DIR` moves settings and chats only.
+
+- **Linux, experimental (opt-in):** a profile runs with
+  `AGENT_CLI_CREDENTIAL_STORE=file` (undocumented) and `XDG_CONFIG_HOME`,
+  `CURSOR_CONFIG_DIR`, and `CURSOR_DATA_DIR` inside its folder.
+  `NO_OPEN_BROWSER=1` makes the CLI print its sign-in link instead of opening
+  the shared default browser.
+- **macOS, Windows:** the file store is found through `HOME` and `APPDATA`;
+  changing those would break Git, npm, and other tools the agent runs. Only the
+  shared launch is offered.
+- All eleven credential variables (`CURSOR_API_KEY`, `CURSOR_AUTH_TOKEN`,
+  `GROK_BUILD_API_KEY`, …) are removed by default.
+- **Verify** runs `cursor-agent status --format json` and checks that the
+  sign-in file exists in the profile folder (never its contents). Signed in
+  without it means a shared store was used, and is reported as a mismatch.
+
+### Not guaranteed
+
+- Cursor may change the undocumented setting.
+- The sign-in file is readable only by you (mode 0600) but not encrypted.
+- Commands the agent runs do not see `~/.config` (for example the GitHub CLI
+  sign-in); `~/.gitconfig` still applies.
+
+### Evidence
+
+| Check                                                                                                              | Environment                                           | Result                         |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------ |
+| With only `CURSOR_CONFIG_DIR` changed, a second folder reports the first one's sign-in                             | cursor-agent 2026.12.15, Linux, local stand-in server | Confirmed (why it is not used) |
+| With the settings above, two folders hold two accounts; signing one out leaves the other and the default untouched | same                                                  | Confirmed                      |
+| Sign-in with two real accounts                                                                                     | —                                                     | **Not verified yet**           |
+
 ## Signing in to different accounts (browser profiles)
 
-Claude Code's `/login` opens the claude.ai sign-in page in a browser, and that
-page approves whichever account the browser is signed in to. With one shared
-browser, a second profile therefore tends to get the first profile's account.
+A sign-in page approves whichever account the browser is signed in to. With one
+shared browser, a second profile gets the first profile's account, or replaces
+it.
 
-Profile Switcher gives each Claude Code profile its own browser profile:
+**Before a profile's first sign-in** the main process refuses to start it until
+the user has gone through a step (`confirm-sign-in`):
 
-- It finds the OS default browser (macOS LaunchServices via `plutil`; Linux
-  `xdg-settings`) and supports Chrome, Edge, Brave, Chromium, Vivaldi
+- With a supported browser, the profile's own window has to be opened first, at
+  the account's site. This works on macOS (`open -n -a … --args`), Windows, and
+  Linux, also for applications whose sign-in page cannot be routed.
+- Without one (none installed, only Safari, or turned off in Settings), a
+  warning names the profiles whose account may be replaced. Continuing needs
+  explicit acceptance; **Check again** re-detects browsers.
+- Claude Desktop finishes its sign-in through a `claude://` link, which the OS
+  gives to one open instance. Other Claude Desktop profiles started by Profile
+  Switcher are listed and closed (after confirmation) first. Claude Desktop
+  windows you opened yourself cannot be seen; the dialog asks you to quit them.
+- The confirmation is stored per profile and target; it records that the step
+  was confirmed, not that a sign-in happened or which account was used.
+
+Afterwards, **Verify** compares accounts across profiles of the application
+(where it reports one) and warns when two are the same.
+
+Each profile has its own browser profile:
+
+- It finds the OS default browser (macOS LaunchServices via `plutil`; Windows
+  registry `UserChoice`; Linux `xdg-settings`) and supports Chrome, Edge, Brave, Chromium, Vivaldi
   (`--user-data-dir`, a documented Chromium switch) and Firefox (`-profile`).
   Safari cannot be started with a separate profile from the command line, so
   another installed supported browser is used; Settings shows which.
@@ -368,10 +426,10 @@ Profile Switcher gives each Claude Code profile its own browser profile:
   page opens in that profile's own browser window.
 - Profile Switcher never reads the browser folder. Deleting a profile leaves
   it on disk, like the profile folder.
-- Not available on Windows (applications there do not run a command file
-  given in `BROWSER`). Codex CLI and Gemini CLI open their sign-in pages
-  themselves and are not routed. Grok Build reads `BROWSER` on Linux only, so
-  its profiles are routed on Linux.
+- Automatic routing through `BROWSER`: Claude Code on macOS and Linux; Codex CLI
+  (checked with 0.179.0) and Grok Build on Linux. Applications on Windows do not
+  run a command file given in `BROWSER`, and Gemini CLI does not read it; there,
+  the address is copied into the profile's window.
 - Cursor signs in through the system default browser; Profile Switcher cannot
   route that.
 - Claude Desktop (including Desktop profiles) signs in through the system

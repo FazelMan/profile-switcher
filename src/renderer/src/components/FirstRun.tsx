@@ -19,14 +19,19 @@ export function FirstRun({ onCustom }: { onCustom(appId: string | undefined): vo
   );
   const [appId, setAppId] = useState<string | undefined>(candidates[0]?.id);
   const [creating, setCreating] = useState(false);
+  const selected = candidates.find((app) => app.id === appId);
   const readOnly = snapshot?.readOnly ?? false;
 
   const createTemplates = async () => {
     if (!appId) return;
     setCreating(true);
-    const templates: Array<{ name: string; color: ProfileColor }> = [
-      { name: ui.firstRun.templatePersonal, color: 'blue' },
-      { name: ui.firstRun.templateWork, color: 'violet' },
+    const templates: Array<{
+      name: string;
+      color: ProfileColor;
+      folderHint: 'personal' | 'work';
+    }> = [
+      { name: ui.firstRun.templatePersonal, color: 'blue', folderHint: 'personal' },
+      { name: ui.firstRun.templateWork, color: 'violet', folderHint: 'work' },
     ];
     for (const template of templates) {
       const result = await call(() =>
@@ -34,7 +39,7 @@ export function FirstRun({ onCustom }: { onCustom(appId: string | undefined): vo
           name: template.name,
           appId,
           color: template.color,
-          storage: { kind: 'managed' },
+          storage: { kind: 'managed', folderHint: template.folderHint },
         }),
       );
       if (!result.ok) {
@@ -94,6 +99,11 @@ export function FirstRun({ onCustom }: { onCustom(appId: string | undefined): vo
           <div className="template-box">
             <h3>{ui.firstRun.templatesTitle}</h3>
             <p className="muted">{ui.firstRun.templatesBody}</p>
+            {selected && (
+              <p className="field-help">
+                {ui.firstRun.foldersIn} <span className="path">{selected.managedRoot}</span>
+              </p>
+            )}
             <Button
               variant="primary"
               icon={<Plus className="icon" aria-hidden="true" />}

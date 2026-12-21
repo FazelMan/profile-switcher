@@ -1,5 +1,7 @@
 import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { AppFailure } from '@shared/domain/errors';
+import { PROFILE_ID_PATTERN } from '@shared/domain/profile';
 import {
   isCleanAbsolutePath,
   isFilesystemRoot,
@@ -146,6 +148,31 @@ export async function validateWorkingDirectory(
   const stat = await system.files.stat(resolved);
   if (!stat?.isDirectory) throw new AppFailure('WORKING_DIRECTORY_INVALID');
   return resolved;
+}
+
+/**
+ * Folders under an application's managed root that deleted profiles left
+ * behind: real directories (not links) named like a profile ID, not used by
+ * any profile, and not empty. Newest first.
+ */
+export async function listSavedFolders(
+  managedRoot: string,
+  usedIds: ReadonlySet<string>,
+): Promise<string[]> {
+  const entries = await fs.readdir(managedRoot, { withFileTypes: true }).catch(() => []);
+  const saved: Array<{ id: string; modified: number }> = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || usedIds.has(entry.name) || !PROFILE_ID_PATTERN.test(entry.name))
+      continue;
+    const dir = path.join(managedRoot, entry.name);
+    try {
+      if ((await fs.readdir(dir)).length === 0) continue;
+      saved.push({ id: entry.name, modified: (await fs.stat(dir)).mtimeMs });
+    } catch {
+      // Unreadable: not offered.
+    }
+  }
+  return saved.sort((a, b) => b.modified - a.modified).map((folder) => folder.id);
 }
 
 /**

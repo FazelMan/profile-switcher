@@ -62,20 +62,24 @@ or both side by side, with one click. Everything stays on your computer.
   <img src="docs/screenshots/profile-details-running.png" alt="Profile details with verification result and running instance" width="49%">
 </p>
 <p>
+  <img src="docs/screenshots/sign-in-step.png" alt="Before a first sign-in, Work gets its own browser window so it does not replace Personal's account" width="49%">
+</p>
+<p>
   <img src="docs/screenshots/switch-confirm.png" alt="Switch mode asking before it closes the running Personal profile" width="49%">
   <img src="docs/screenshots/dashboard-fa.png" alt="The dashboard in Persian, laid out right to left" width="49%">
 </p>
 
 ## Supported applications and systems
 
-| Application    | macOS (arm64, x64)                                         | Windows x64                                                | Linux x64                     |
-| -------------- | ---------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------- |
-| Claude Code    | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
-| Claude Desktop | Shared launch; separate profiles **experimental** (opt-in) | Shared launch; separate profiles **experimental** (opt-in) | Not available                 |
-| Codex CLI      | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
-| Gemini CLI     | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
-| Grok Build     | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
-| Cursor         | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
+| Application      | macOS (arm64, x64)                                         | Windows x64                                                | Linux x64                                                  |
+| ---------------- | ---------------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| Claude Code      | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              |
+| Claude Desktop   | Shared launch; separate profiles **experimental** (opt-in) | Shared launch; separate profiles **experimental** (opt-in) | Not available                                              |
+| Codex CLI        | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              |
+| Gemini CLI       | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              |
+| Grok Build       | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              |
+| Cursor           | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              |
+| Cursor Agent CLI | Shared launch                                              | Shared launch                                              | Shared launch; separate profiles **experimental** (opt-in) |
 
 - **Claude Code** isolation uses Anthropic's documented `CLAUDE_CONFIG_DIR`.
   With Claude Code 2.1.296 on Linux, this project confirmed that the CLI
@@ -116,15 +120,18 @@ or both side by side, with one click. Everything stays on your computer.
   `--user-data-dir` (settings, chats, and account sign-in) and
   `--extensions-dir` options pointed at the profile's folder, so each account
   runs in its own Cursor window. Cursor does not document where it keeps the
-  sign-in, so check the account in each profile once. The Cursor command-line
-  agent is not supported yet.
-- **Signing in to different accounts.** Claude Code signs in through your
-  browser, and the sign-in page approves whichever claude.ai account the
-  browser is signed in to. Profile Switcher therefore opens each profile's
-  links — including its sign-in page — in a separate browser profile of your
-  default browser (Chrome, Edge, Brave, Chromium, Vivaldi, or Firefox; macOS
-  and Linux), so Personal and Work each stay signed in to their own account.
-  Change or turn this off in **Settings → Sign-in browser**.
+  sign-in, so check the account in each profile once. The **Cursor Agent CLI**
+  (`cursor-agent`) keeps its sign-in outside its configuration folder, so own
+  sign-ins are available on Linux only, as an experimental option.
+- **Signing in to different accounts.** A sign-in page approves whichever
+  account the browser is signed in to. Before a profile's first sign-in,
+  Profile Switcher therefore requires opening that profile's own browser window
+  (Chrome, Edge, Brave, Chromium, Vivaldi, or Firefox, on every system), so
+  Personal and Work each stay signed in to their own account. Claude Code
+  (macOS, Linux), Codex CLI and Grok Build (Linux) then open their sign-in page
+  in that window by themselves; for the others, copy the address into it.
+  Without such a browser you get a precise warning and decide yourself. Choose
+  the browser in **Settings → Sign-in browser**.
 - **Terminal and Desktop.** When Claude Desktop is installed, Claude Code
   profiles have two buttons: **Terminal** (Claude Code CLI) and **Desktop**
   (Claude Desktop with that profile's own data folder — the experimental
@@ -178,9 +185,10 @@ You also need the application you want to launch, for example
 
 1. **First run:** choose Claude Code and click **Create Personal and Work**, or
    create a custom profile.
-2. **Launch** a profile. A terminal window opens running Claude Code with that
-   profile's folder. Run `/login` and sign in with the account for that
-   profile. You only need to do this once per profile.
+2. **Launch** a profile. The first time, open the profile's own browser window
+   from the dialog and sign in there with the account for that profile, then
+   continue. A terminal window opens running Claude Code with that profile's
+   folder; run `/login`. You only need to do this once per profile.
 3. **Launch another profile** at any time; both keep running. If you prefer
    one profile at a time, choose **Switch** for that application in
    **Settings → Running several profiles**: launching then offers to close the
@@ -204,7 +212,11 @@ Profile options:
   default; when on, the profile is marked _Needs verification_.
 
 Deleting a profile removes it from Profile Switcher only. Its folder — and any
-sign-in stored there — stays on disk, and the confirmation shows where.
+sign-in stored there — stays on disk, and the confirmation shows where. A new
+profile can continue with that folder: choose it under **Folder to use**.
+
+Claude Code itself deletes chats older than 30 days. To keep them, set
+`"cleanupPeriodDays": 3650` in `settings.json` inside the profile's folder.
 
 Settings: theme (system/light/dark), language (English or فارسی), primary
 action for command-line apps (open terminal or copy command), preferred

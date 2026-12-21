@@ -6,7 +6,8 @@ import { en } from '../../src/renderer/src/i18n/en';
 import { format } from '../../src/renderer/src/i18n';
 import { ERROR_CODES } from '../../src/shared/domain/errors';
 import { MESSAGE_CODES } from '../../src/shared/domain/messages';
-import { createFakeApi, desktopReport, makeProfile, makeSnapshot } from './fake-api';
+import type { SignInStep } from '../../src/shared/ipc';
+import { claudeCodeApp, createFakeApi, desktopReport, makeProfile, makeSnapshot } from './fake-api';
 
 function renderApp(api = createFakeApi()) {
   const user = userEvent.setup();
@@ -21,8 +22,8 @@ describe('first run', () => {
 
     await waitFor(() => expect(api.createProfile).toHaveBeenCalledTimes(2));
     expect(api.createProfile.mock.calls.map(([input]) => [input.name, input.storage])).toEqual([
-      ['Personal', { kind: 'managed' }],
-      ['Work', { kind: 'managed' }],
+      ['Personal', { kind: 'managed', folderHint: 'personal' }],
+      ['Work', { kind: 'managed', folderHint: 'work' }],
     ]);
     expect(await screen.findAllByTestId('profile-card')).toHaveLength(2);
     expect(screen.getByText('Created Personal and Work profiles.')).toBeInTheDocument();
@@ -117,7 +118,7 @@ describe('deleting', () => {
     const { user } = renderApp(api);
     await user.click(await screen.findByRole('button', { name: 'Delete: Work' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/is NOT deleted/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/are NOT deleted/)).toBeInTheDocument();
     expect(within(dialog).getByText('/data/profiles/claude-code/work-abc234')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -129,7 +130,9 @@ describe('deleting', () => {
     );
     await waitFor(() => expect(api.deleteProfile).toHaveBeenCalledWith('work-abc234'));
     expect(
-      await screen.findByText('Deleted "Work". Its folder was kept on disk.'),
+      await screen.findByText(
+        'Deleted "Work". Its folder was kept; a new profile can continue with it.',
+      ),
     ).toBeInTheDocument();
   });
 });
@@ -296,7 +299,8 @@ describe('launching', () => {
     const { user } = renderApp(api);
     await user.click(await screen.findByRole('button', { name: 'Copy command' }));
     await waitFor(() => expect(api.copyLaunchCommand).toHaveBeenCalledWith('work-abc234', 'posix'));
-    expect(api.launchProfile).not.toHaveBeenCalled();
+    // Only the sign-in step is checked; nothing is launched.
+    expect(api.launchProfile.mock.calls).toEqual([['work-abc234', { prepareOnly: true }]]);
   });
 });
 
@@ -426,7 +430,7 @@ describe('experimental Claude Desktop profiles', () => {
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
     expect(api.updateSettings).toHaveBeenCalledWith({
-      experimental: { claudeDesktopIsolation: true },
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
     });
   });
 
@@ -536,7 +540,7 @@ describe('Terminal and Desktop buttons', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Turn on and open' }));
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith({
-        experimental: { claudeDesktopIsolation: true },
+        experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
       }),
     );
     await waitFor(() =>
@@ -564,5 +568,115 @@ describe('sign-in browser setting', () => {
     ).toBeInTheDocument();
     await user.selectOptions(select, 'firefox');
     expect(api.updateSettings).toHaveBeenCalledWith({ signInBrowser: 'firefox' });
+  });
+});
+
+describe('the step before a first sign-in', () => {
+  const step: SignInStep = {
+    target: 'app',
+    appName: 'Claude Code',
+    site: 'claude.ai',
+    browser: 'Google Chrome',
+    browserUnavailable: null,
+    defaultBrowserSupported: true,
+    automatic: false,
+    otherProfiles: ['Personal'],
+    mustClose: [],
+    linkReachesAnyInstance: false,
+  };
+  const withStep = (overrides: Partial<SignInStep> = {}) => {
+    const api = createFakeApi(makeSnapshot({ profiles: [makeProfile()] }));
+    api.launchProfile.mockResolvedValueOnce({
+      ok: true,
+      value: { kind: 'confirm-sign-in', step: { ...step, ...overrides } },
+    });
+    return api;
+  };
+
+  it('continues only after the profile’s own browser window was opened', async () => {
+    const { api, user } = renderApp(withStep());
+    await user.click(await screen.findByRole('button', { name: 'Launch' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Sign in to "Work" in its own browser window',
+    });
+    expect(within(dialog).getByText(/Personal could be signed out/)).toBeInTheDocument();
+    expect(within(dialog).getByText('/data/profiles/claude-code/work-abc234')).toBeInTheDocument();
+    const next = within(dialog).getByRole('button', { name: 'Continue' });
+    expect(next).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Open Google Chrome for "Work"' }));
+    expect(api.openSignInBrowser).toHaveBeenCalledWith('work-abc234', 'app');
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    await waitFor(() =>
+      expect(api.launchProfile).toHaveBeenLastCalledWith('work-abc234', {
+        signIn: { closeLaunchIds: [] },
+      }),
+    );
+  });
+
+  it('without a suitable browser, warns and needs explicit acceptance; can check again', async () => {
+    const api = withStep({
+      browser: null,
+      browserUnavailable: 'not-found',
+      defaultBrowserSupported: false,
+    });
+    api.launchProfile.mockResolvedValueOnce({
+      ok: true,
+      value: { kind: 'confirm-sign-in', step },
+    });
+    const { user } = renderApp(api);
+    await user.click(await screen.findByRole('button', { name: 'Launch' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'may get the account of Personal, and Personal may be replaced or signed out',
+    );
+    const next = within(dialog).getByRole('button', { name: 'Continue' });
+    expect(next).toBeDisabled();
+    const accept = within(dialog).getByRole('checkbox');
+    await user.click(accept);
+    expect(next).toBeEnabled();
+    await user.click(accept);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Check again' }));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Open Google Chrome for "Work"' }),
+    ).toBeInTheDocument();
+    expect(api.refreshApps).toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+
+  it('cancelling launches nothing', async () => {
+    const { api, user } = renderApp(withStep());
+    await user.click(await screen.findByRole('button', { name: 'Launch' }));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.launchProfile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('suggested and earlier folders', () => {
+  it('shows the suggested folder and can continue with a deleted profile’s folder', async () => {
+    const api = createFakeApi(
+      makeSnapshot({
+        profiles: [makeProfile({ name: 'Other' })],
+        apps: [{ ...claudeCodeApp, savedFolders: ['work-zzz999'] }],
+      }),
+    );
+    const { user } = renderApp(api);
+    await user.click(await screen.findByRole('button', { name: 'New profile' }));
+    await user.type(screen.getByLabelText('Name'), 'Work');
+    const folder = screen.getByTestId('managed-folder');
+    expect(folder).toHaveTextContent('/data/profiles/claude-code/work-…');
+    await user.selectOptions(within(folder).getByRole('combobox'), 'work-zzz999');
+    expect(folder).toHaveTextContent('/data/profiles/claude-code/work-zzz999');
+    await user.click(screen.getByRole('button', { name: 'Create profile' }));
+    await waitFor(() =>
+      expect(api.createProfile.mock.calls[0]?.[0].storage).toEqual({
+        kind: 'managed',
+        reuseId: 'work-zzz999',
+      }),
+    );
   });
 });

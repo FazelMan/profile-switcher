@@ -18,6 +18,7 @@ const api: ProfileSwitcherApi = {
   launchProfile: (id, request) => invoke(IPC_CHANNELS.launchProfile, id, request),
   verifyProfile: (id) => invoke(IPC_CHANNELS.verifyProfile, id),
   openProfileDirectory: (id) => invoke(IPC_CHANNELS.openProfileDirectory, id),
+  openSignInBrowser: (id, target) => invoke(IPC_CHANNELS.openSignInBrowser, id, target),
   copyLaunchCommand: (id, shell) => invoke(IPC_CHANNELS.copyLaunchCommand, id, shell),
   updateSettings: (patch) => invoke(IPC_CHANNELS.updateSettings, patch),
   chooseDirectory: (purpose) => invoke(IPC_CHANNELS.chooseDirectory, purpose),

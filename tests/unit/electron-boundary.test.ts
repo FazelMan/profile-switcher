@@ -40,6 +40,7 @@ describe('preload bridge', () => {
         'openLink',
         'getRuntime',
         'setManualCheck',
+        'openSignInBrowser',
       ].sort(),
     );
     expect(Object.values(api).every((value) => typeof value === 'function')).toBe(true);

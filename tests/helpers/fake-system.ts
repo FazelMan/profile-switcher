@@ -157,3 +157,6 @@ export function realFsSystem(
 }
 
 export const nullLogger = createNullLogger();
+
+/** A launch request in which the user has confirmed the step before a profile's first sign-in. */
+export const SIGN_IN_CONFIRMED = { signIn: { closeLaunchIds: [] as string[] } };

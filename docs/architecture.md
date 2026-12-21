@@ -18,7 +18,8 @@ why.
 │      │         ├─ ProcessTracker (runtime records, PID files)         │
 │      │         └─ ProcessCloser (Switch mode only, after confirmation) │
 │      ├─ AdapterRegistry ── Claude Code / Claude Desktop / Codex CLI / │
-│      │                      Gemini CLI / Grok Build / Cursor adapters  │
+│      │                      Gemini CLI / Grok Build / Cursor /         │
+│      │                      Cursor Agent CLI adapters                 │
 │      └─ Launcher ── terminals / quoting / environment                │
 │ SystemContext: FileProbe · CommandRunner · ProcessSpawner ·          │
 │                ProcessInspector (the only place that touches the OS) │
@@ -99,6 +100,12 @@ its own `--user-data-dir` and `--extensions-dir` options. Its launch plan puts
 the data folder last, as the marker by which the tracker finds the main
 process. On Linux the launcher starts desktop applications directly, without
 Profile Switcher's own AppImage and Electron variables.
+
+A profile with its own folder is not started until the step before its first
+sign-in is confirmed. `ProfileService.launch` returns `confirm-sign-in` with a
+`SignInStep` (browser, other profiles, instances that must close first) and
+starts nothing; the renderer cannot skip it. `openSignInBrowser` opens the
+profile's own browser window at the adapter's `accountUrl`.
 
 An adapter may declare an **experimental** isolation mechanism
 (`AppAdapter.experimental`): a feature flag in Settings (off by default) and

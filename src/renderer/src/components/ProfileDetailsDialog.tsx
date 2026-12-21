@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BadgeCheck, ClipboardCopy, FolderOpen, ShieldAlert, Undo2 } from 'lucide-react';
+import { AppWindow, BadgeCheck, ClipboardCopy, FolderOpen, ShieldAlert, Undo2 } from 'lucide-react';
 import type { CommandShell } from '@shared/domain/compatibility';
 import type { AppError } from '@shared/domain/errors';
 import type { Message } from '@shared/domain/messages';
@@ -95,7 +95,8 @@ function ManualCheck({ profile, version }: { profile: ProfileView; version: stri
 }
 
 function VerificationResult({ report }: { report: VerificationReport }) {
-  const { ui, format, dateTime } = useI18n();
+  const { snapshot } = useController();
+  const { ui, format, dateTime, list } = useI18n();
   const signIn =
     report.loggedIn === null
       ? ui.details.signInUnknown
@@ -158,6 +159,20 @@ function VerificationResult({ report }: { report: VerificationReport }) {
           </>
         )}
       </dl>
+      {report.sameAccountProfileIds.length > 0 && (
+        <div className="callout tone-warn" role="alert">
+          <ShieldAlert className="icon" aria-hidden="true" />
+          <p>
+            {format(ui.details.sameAccount, {
+              names: list(
+                report.sameAccountProfileIds.map(
+                  (id) => snapshot?.profiles.find((p) => p.id === id)?.name ?? id,
+                ),
+              ),
+            })}
+          </p>
+        </div>
+      )}
       {report.strippedVariables.length > 0 && (
         <p className="small muted">
           {format(ui.details.strippedVariables, { variables: report.strippedVariables.join(', ') })}
@@ -178,7 +193,8 @@ export function ProfileDetailsDialog({
   onClose(): void;
 }) {
   const { api, call, snapshot, runtime } = useController();
-  const { ui, message, dateTime, relativeTime } = useI18n();
+  const { ui, format, message, dateTime, relativeTime } = useI18n();
+  const signInBrowser = snapshot?.environment.browsers.resolved?.name;
   const app = snapshot?.apps.find((a) => a.id === profile.appId);
   const actions = useProfileActions(profile, app);
   const { busy, copyCommand } = actions;
@@ -275,6 +291,14 @@ export function ProfileDetailsDialog({
           {profile.dataDirectory && (
             <Button icon={<FolderOpen className="icon" aria-hidden="true" />} onClick={openFolder}>
               {ui.details.openFolder}
+            </Button>
+          )}
+          {profile.dataDirectory && signInBrowser && (
+            <Button
+              icon={<AppWindow className="icon" aria-hidden="true" />}
+              onClick={() => void actions.openSignInBrowser('app')}
+            >
+              {format(ui.details.openSignInBrowser, { browser: signInBrowser })}
             </Button>
           )}
           {app?.supportsVerification && (

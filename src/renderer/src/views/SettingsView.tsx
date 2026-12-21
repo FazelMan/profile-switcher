@@ -29,8 +29,8 @@ export function SettingsView() {
   const multiProfileApps = snapshot.apps.filter(
     (app) => app.platformSupported && (app.isolationDocumented || app.experimental?.enabled),
   );
-  const desktopExperiment = snapshot.apps.some(
-    (app) => app.platformSupported && app.experimental?.feature === 'claudeDesktopIsolation',
+  const experiments = snapshot.apps.flatMap((app) =>
+    app.platformSupported && app.experimental ? [app.experimental.feature] : [],
   );
 
   const update = async (patch: SettingsPatch) => {
@@ -130,58 +130,56 @@ export function SettingsView() {
             ))}
           </select>
         </div>
-        {snapshot.apps.some((app) => app.platformSupported && app.desktopCompanion !== null) && (
-          <div className="field">
-            <label htmlFor="settings-sign-in-browser">{ui.settings.signInBrowser}</label>
-            {environment.browsers.supported ? (
-              <>
-                <select
-                  id="settings-sign-in-browser"
-                  value={settings.signInBrowser}
-                  disabled={readOnly}
-                  onChange={(event) =>
-                    void update({ signInBrowser: event.target.value as SignInBrowserChoice })
-                  }
-                >
-                  <option value="auto">
-                    {environment.browsers.resolved && settings.signInBrowser === 'auto'
-                      ? format(ui.settings.signInBrowserAuto, {
-                          browser: environment.browsers.resolved.name,
-                        })
-                      : environment.browsers.installed.length > 0
-                        ? format(ui.settings.signInBrowserAuto, {
-                            browser:
-                              environment.browsers.installed.find(
-                                (b) => b.id === environment.browsers.defaultId,
-                              )?.name ??
-                              environment.browsers.installed[0]?.name ??
-                              '',
-                          })
-                        : ui.settings.signInBrowserAutoNone}
-                  </option>
-                  {environment.browsers.installed.map((browser) => (
-                    <option key={browser.id} value={browser.id}>
-                      {browser.name}
-                    </option>
-                  ))}
-                  <option value="off">{ui.settings.signInBrowserOff}</option>
-                </select>
-                <p className="field-help">{ui.settings.signInBrowserHelp}</p>
-                {settings.signInBrowser === 'auto' &&
-                  environment.browsers.resolved &&
-                  environment.browsers.defaultId === null && (
-                    <p className="field-help">
-                      {format(ui.settings.signInBrowserSafari, {
+        <div className="field">
+          <label htmlFor="settings-sign-in-browser">{ui.settings.signInBrowser}</label>
+          {environment.browsers.supported ? (
+            <>
+              <select
+                id="settings-sign-in-browser"
+                value={settings.signInBrowser}
+                disabled={readOnly}
+                onChange={(event) =>
+                  void update({ signInBrowser: event.target.value as SignInBrowserChoice })
+                }
+              >
+                <option value="auto">
+                  {environment.browsers.resolved && settings.signInBrowser === 'auto'
+                    ? format(ui.settings.signInBrowserAuto, {
                         browser: environment.browsers.resolved.name,
-                      })}
-                    </p>
-                  )}
-              </>
-            ) : (
-              <p className="field-help">{ui.settings.signInBrowserUnsupported}</p>
-            )}
-          </div>
-        )}
+                      })
+                    : environment.browsers.installed.length > 0
+                      ? format(ui.settings.signInBrowserAuto, {
+                          browser:
+                            environment.browsers.installed.find(
+                              (b) => b.id === environment.browsers.defaultId,
+                            )?.name ??
+                            environment.browsers.installed[0]?.name ??
+                            '',
+                        })
+                      : ui.settings.signInBrowserAutoNone}
+                </option>
+                {environment.browsers.installed.map((browser) => (
+                  <option key={browser.id} value={browser.id}>
+                    {browser.name}
+                  </option>
+                ))}
+                <option value="off">{ui.settings.signInBrowserOff}</option>
+              </select>
+              <p className="field-help">{ui.settings.signInBrowserHelp}</p>
+              {settings.signInBrowser === 'auto' &&
+                environment.browsers.resolved &&
+                environment.browsers.defaultId === null && (
+                  <p className="field-help">
+                    {format(ui.settings.signInBrowserSafari, {
+                      browser: environment.browsers.resolved.name,
+                    })}
+                  </p>
+                )}
+            </>
+          ) : (
+            <p className="field-help">{ui.settings.signInBrowserUnsupported}</p>
+          )}
+        </div>
       </section>
 
       {multiProfileApps.length > 0 && (
@@ -220,39 +218,39 @@ export function SettingsView() {
         </section>
       )}
 
-      {desktopExperiment && (
+      {experiments.length > 0 && (
         <section className="card settings-section" aria-labelledby="settings-experimental">
           <h2 id="settings-experimental" className="app-name">
             <FlaskConical className="icon" aria-hidden="true" />
             {ui.settings.experimental}
           </h2>
           <p className="field-help">{ui.settings.experimentalHelp}</p>
-          <div className="field">
-            <h3>{ui.settings.claudeDesktopIsolation}</h3>
-            <div className="callout tone-warn">
-              <TriangleAlert className="icon" aria-hidden="true" />
-              <p>{ui.settings.claudeDesktopIsolationHelp}</p>
+          {experiments.map((feature) => (
+            <div key={feature} className="field">
+              <h3>{ui.settings.experiments[feature].title}</h3>
+              <div className="callout tone-warn">
+                <TriangleAlert className="icon" aria-hidden="true" />
+                <p>{ui.settings.experiments[feature].help}</p>
+              </div>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  aria-label={`${ui.settings.experiments[feature].title}: ${ui.settings.experimentToggle}`}
+                  checked={settings.experimental[feature]}
+                  disabled={readOnly}
+                  onChange={(event) =>
+                    void update({
+                      experimental: { ...settings.experimental, [feature]: event.target.checked },
+                    })
+                  }
+                />
+                <span>{ui.settings.experimentToggle}</span>
+              </label>
+              {settings.experimental[feature] && (
+                <p className="field-help">{ui.settings.experiments[feature].offNote}</p>
+              )}
             </div>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={settings.experimental.claudeDesktopIsolation}
-                disabled={readOnly}
-                onChange={(event) =>
-                  void update({
-                    experimental: {
-                      ...settings.experimental,
-                      claudeDesktopIsolation: event.target.checked,
-                    },
-                  })
-                }
-              />
-              <span>{ui.settings.claudeDesktopIsolationToggle}</span>
-            </label>
-            {settings.experimental.claudeDesktopIsolation && (
-              <p className="field-help">{ui.settings.claudeDesktopIsolationOffNote}</p>
-            )}
-          </div>
+          ))}
         </section>
       )}
 

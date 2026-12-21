@@ -1299,3 +1299,28 @@ textarea[aria-invalid='true'] {
     padding: 16px;
   }
 }
+
+.callout.tone-error {
+  background: var(--danger-bg);
+}
+
+.callout.tone-error .icon,
+.callout.tone-error .callout-title {
+  color: var(--danger);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding-inline-start: 22px;
+}
+
+.steps .btn {
+  margin-top: 8px;
+}
+
+.steps .btn + .field-help {
+  margin-top: 6px;
+}

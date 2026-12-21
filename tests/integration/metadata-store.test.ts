@@ -32,6 +32,7 @@ function profile(id: string, name: string): Profile {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
   };
 }
 

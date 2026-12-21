@@ -6,7 +6,7 @@ import type { ProfileFsState } from '../../src/main/adapters/types';
 import { isAppFailure } from '../../src/shared/domain/errors';
 import { fakeFiles, fakeRunner, fakeSystem } from '../helpers/fake-system';
 
-const NO_EXPERIMENTS = { claudeDesktopIsolation: false };
+const NO_EXPERIMENTS = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 
 const adapter = new ClaudeCodeAdapter();
 
@@ -23,6 +23,7 @@ function profile(overrides: Partial<Profile> = {}): Profile {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     ...overrides,
   };
 }
@@ -215,6 +216,7 @@ describe('ClaudeCodeAdapter.buildLaunchPlan', () => {
           'CLAUDE_CODE_OAUTH_REFRESH_TOKEN',
           'CLAUDE_CODE_OAUTH_SCOPES',
           'ANTHROPIC_PROFILE',
+          'CLAUDE_SECURESTORAGE_CONFIG_DIR',
         ],
         prependPath: ['/home/tester/.local/bin'],
       },
@@ -231,7 +233,8 @@ describe('ClaudeCodeAdapter.buildLaunchPlan', () => {
       system,
       experimental: NO_EXPERIMENTS,
     });
-    expect(plan.env.unset).toEqual([]);
+    // Never kept: it would make every profile use one sign-in.
+    expect(plan.env.unset).toEqual(['CLAUDE_SECURESTORAGE_CONFIG_DIR']);
     expect(plan.cwd).toBe('/src/app');
   });
 

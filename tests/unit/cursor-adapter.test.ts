@@ -5,7 +5,7 @@ import type { DetectionResult } from '../../src/shared/domain/compatibility';
 import type { Profile } from '../../src/shared/domain/profile';
 import { fakeFiles, fakeSystem } from '../helpers/fake-system';
 
-const NO_EXPERIMENTS = { claudeDesktopIsolation: false };
+const NO_EXPERIMENTS = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 const adapter = new CursorAdapter();
 const DIR = '/data/profiles/cursor/work-abc234';
 const okFs: ProfileFsState = {
@@ -34,6 +34,7 @@ function profile(overrides: Partial<Profile> = {}): Profile {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     ...overrides,
   };
 }

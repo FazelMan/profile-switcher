@@ -7,7 +7,7 @@ import type { DetectionResult } from '../../src/shared/domain/compatibility';
 import type { Profile } from '../../src/shared/domain/profile';
 import { fakeFiles, fakeRunner, fakeSystem } from '../helpers/fake-system';
 
-const NO_EXPERIMENTS = { claudeDesktopIsolation: false };
+const NO_EXPERIMENTS = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 const okFs: ProfileFsState = {
   dataDirectory: 'ok',
   dataDirectoryRecreatable: true,
@@ -57,6 +57,7 @@ function profile(appId: string, overrides: Partial<Profile> = {}): Profile {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     ...overrides,
   };
 }
@@ -336,6 +337,7 @@ describe('Grok Build specifics', () => {
       false,
     );
     expect(browserVariableUsable(adapter, 'linux', '/mnt/a:b/p.browser.sh')).toBe(false);
-    expect(browserVariableUsable(createCodexCliAdapter(), 'linux')).toBe(false);
+    expect(browserVariableUsable(createCodexCliAdapter(), 'linux')).toBe(true);
+    expect(browserVariableUsable(createGeminiCliAdapter(), 'linux')).toBe(false);
   });
 });

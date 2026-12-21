@@ -60,6 +60,7 @@ export function createGrokBuildAdapter(): EnvHomeCliAdapter {
     providerVariables: [{ name: 'GROK_AUTH_PROVIDER_COMMAND', active: 'non-empty' }],
     locationVariables: ['GROK_AUTH_PATH'],
     honorsBrowserVariable: { platforms: ['linux'], splitsValue: true },
+    accountUrl: 'https://grok.com/',
     mechanism: msg('mechanism.grokBuild'),
     projectFiles: 'AGENTS.md, .grok/',
     messages: {

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stand-in for Cursor's command-line agent used by automated tests. It never
+# contacts any service. Like the real CLI (2026.12.15) on Linux, its sign-in
+# file is $XDG_CONFIG_HOME/cursor/auth.json, whatever CURSOR_CONFIG_DIR says.
+auth="${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json"
+case "$1" in
+  --version) echo "2026.12.15-99da7c2"; exit 0 ;;
+  status)
+    if [ -f "$auth" ]; then
+      printf '{"status":"authenticated","isAuthenticated":true,"userInfo":{"email":"%s"}}\n' "$(cat "$auth")"
+    else
+      printf '{"status":"unauthenticated","isAuthenticated":false,"message":"Not logged in"}\n'
+    fi
+    exit 0 ;;
+esac
+if [ -n "$PS_FAKE_CLAUDE_HOLD" ]; then
+  mkdir -p "$(dirname "$auth")"
+  printf '%s' "${PS_FAKE_ACCOUNT:-fake@example.invalid}" > "$auth"
+  i=0
+  while [ "$i" -lt 1200 ] && [ ! -e "$CURSOR_CONFIG_DIR/.fake-stop" ]; do sleep 0.25; i=$((i + 1)); done
+fi
+exit 0

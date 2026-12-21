@@ -27,6 +27,8 @@ const messages: Record<MessageCode, string> = {
     'Console sign-ins made without an API key ("Anthropic profiles") are stored outside the configuration folder and are shared between profiles.',
   'compat.claudeCode.limitation.projectFiles':
     'Project files such as .claude/settings.json and CLAUDE.md live in your repositories and apply to every profile that opens them.',
+  'compat.claudeCode.limitation.historyCleanup':
+    'Claude Code itself deletes chats older than 30 days. To keep them longer, set "cleanupPeriodDays" (for example 3650) in settings.json inside this profile\'s folder.',
   'compat.claudeCode.limitation.managedSettings':
     'Organization-managed settings and policies on this computer apply to every profile.',
   'compat.claudeCode.limitation.entitlements':
@@ -162,6 +164,30 @@ const messages: Record<MessageCode, string> = {
     "Open the profile and sign in from Cursor's welcome screen or Cursor Settings → Account. Each profile signs in separately.",
   'compat.cursor.guidance.check':
     'Sign in to one profile at a time, then reopen each profile and confirm it shows its own account.',
+  'compat.cursorAgent.linuxOnly.summary':
+    'Separate Cursor Agent CLI sign-ins are available on Linux only.',
+  'compat.cursorAgent.disabled.summary':
+    'This profile has its own Cursor Agent folder, but experimental Cursor Agent profiles are turned off. It is not opened with your shared account instead.',
+  'compat.cursorAgent.shared.summary':
+    'Opens the Cursor Agent CLI with its normal, shared sign-in. Not isolated.',
+  'compat.cursorAgent.shared.limitation':
+    'The CLI keeps its sign-in outside its configuration folder (macOS Keychain, Windows application data, or the Linux keyring), so every shared launch uses one account.',
+  'compat.cursorAgent.isolated.summary':
+    "Own sign-in through the CLI's file store (experimental). Use Verify after signing in.",
+  'compat.cursorAgent.checked.summary':
+    'You checked that this profile keeps its own sign-in with the installed version (experimental).',
+  'compat.cursorAgent.guarantee.folder':
+    "The CLI is told to keep its sign-in, settings, and chats in this profile's own folder. Verify also checks that the sign-in file is really there.",
+  'compat.cursorAgent.limitation.undocumented':
+    'Cursor does not document the setting that keeps the sign-in in a file (AGENT_CLI_CREDENTIAL_STORE), so an update may change it. The sign-in file is readable only by you, but it is not encrypted.',
+  'compat.cursorAgent.limitation.xdg':
+    'The sign-in follows XDG_CONFIG_HOME, so commands the agent runs do not see settings in ~/.config, such as ~/.config/git or a GitHub CLI sign-in. ~/.gitconfig still applies.',
+  'compat.cursorAgent.guidance.enable':
+    'To keep several accounts, turn on experimental Cursor Agent profiles in Settings, then create a profile with its own folder.',
+  'compat.cursorAgent.guidance.useEditor':
+    'For separate Cursor accounts on this computer, create Cursor profiles: each Cursor window has its own account and the same agent.',
+  'compat.cursorAgent.guidance.signIn':
+    "Launch the profile and sign in. The CLI prints a link instead of opening your browser: open it in this profile's own browser window.",
   'compat.appNotFound.summary': '{app} was not found on this computer.',
   'compat.unknownApp.summary':
     'This profile targets an application ("{app}") that this version of Profile Switcher does not support.',
@@ -182,11 +208,13 @@ const messages: Record<MessageCode, string> = {
   'mechanism.geminiCli': 'GEMINI_CLI_HOME (documented by Google)',
   'mechanism.grokBuild': 'GROK_HOME (documented by xAI)',
   'mechanism.cursor': "--user-data-dir (Cursor's own option)",
+  'mechanism.cursorAgent': 'Shared sign-in',
+  'mechanism.cursorAgent.experimental': 'File credential store (undocumented · experimental)',
   'launch.note.terminalOpened': 'A terminal window was opened for this profile.',
   'launch.note.processStarted': 'The application process was started.',
   'launch.note.sharedLaunch': "This launch uses the application's shared sign-in.",
   'launch.note.experimentalLaunch':
-    "Claude Desktop was started with this profile's own data folder (experimental). Check inside the app which account it shows.",
+    'This profile was started with its own folder through an experimental mechanism. Check inside the application which account it shows.',
   'launch.note.notProofOfSignIn':
     'Starting a process does not confirm which account is signed in. Use Verify to check.',
   'notice.metadataRecoveredFromBackup':
@@ -349,6 +377,17 @@ const errors: Record<ErrorCode, ErrorText> = {
     reason: 'The file manager could not be opened for this location.',
     next: 'See Details for the full path.',
   },
+  BROWSER_NOT_AVAILABLE: {
+    title: 'No separate browser window available',
+    reason:
+      'No supported browser was found, or separate sign-in browsers are turned off in Settings.',
+    next: 'Install Chrome, Edge, Brave, Chromium, Vivaldi, or Firefox, or check Settings → Sign-in browser.',
+  },
+  SAVED_FOLDER_NOT_AVAILABLE: {
+    title: 'This earlier folder cannot be used',
+    reason: 'It no longer exists, is empty, or already belongs to another profile.',
+    next: 'Choose another earlier folder or create a new one.',
+  },
   LINK_NOT_ALLOWED: {
     title: 'Link blocked',
     reason: 'Only a fixed list of project and documentation links can be opened.',
@@ -460,6 +499,37 @@ export const en = {
       desktopHelp:
         "Claude Desktop with this profile's own data folder (experimental), so it can stay signed in to this profile's account",
     },
+    signInDialog: {
+      title: 'Sign in to "{name}" in its own browser window',
+      why: 'The {app} sign-in page approves whichever account the browser is already signed in to. From the browser you use for {others}, "{name}" would get that same account, or {others} could be signed out.',
+      whyFirst:
+        'The {app} sign-in page approves whichever account the browser is already signed in to. A separate browser window for "{name}" keeps its account apart from any profile you add later.',
+      stepOpen:
+        'Open this profile\'s own {browser} window and sign in at {site} with the account for "{name}". The window stays separate from your normal one and remembers this account.',
+      open: 'Open {browser} for "{name}"',
+      openAgain: 'Opened. Open again',
+      defaultUnsupported:
+        '{browser} is used because your default browser was not recognized or cannot open a separate profile (Safari cannot).',
+      stepAutomatic: 'Come back and continue. {app} opens its sign-in page in that same window.',
+      stepManual:
+        'Come back and continue. If {app} opens its sign-in page in your normal browser, do not approve it there: copy the address into the window for "{name}" and approve it there.',
+      browserNotFound: 'No browser that can open a separate profile was found',
+      browserOff: 'Separate sign-in browsers are turned off in Settings',
+      risk: 'If you continue, {app} signs in from your default browser. "{name}" may get the account of {others}, and {others} may be replaced or signed out.',
+      riskFirst:
+        'If you continue, {app} signs in from your default browser, and "{name}" gets whichever account is signed in there.',
+      fixNotFound:
+        'To avoid this, install Chrome, Edge, Brave, Chromium, Vivaldi, or Firefox (Safari cannot open a separate profile), then check again. You can also make it your default browser.',
+      fixOff: 'To avoid this, choose a browser in Settings → Sign-in browser, then check again.',
+      recheck: 'Check again',
+      accept: 'I understand that "{name}" may replace the account of {others}.',
+      acceptFirst: 'I understand that "{name}" gets the account my browser is signed in to.',
+      link: '{app} finishes its sign-in through a link that reaches whichever {app} window is already open. Quit {app} first if you opened it yourself, or that window gets this account.',
+      willClose: 'These profiles are open and will be asked to quit before you continue:',
+      keptIn: 'Chats, settings, and sign-in of this profile are kept in:',
+      continue: 'Continue',
+      closeAndContinue: 'Close them and continue',
+    },
     desktopOptIn: {
       title: 'Open "{name}" in Claude Desktop?',
       body: "Opening Claude Desktop with this profile's own account uses the experimental option for separate Claude Desktop profiles. Turn it on and open Claude Desktop now?",
@@ -471,7 +541,8 @@ export const en = {
       chooseApp: 'Application',
       templatesTitle: 'Start with templates',
       templatesBody:
-        'Creates "Personal" and "Work" profiles, each with its own empty folder. Sign in to each one separately after launching.',
+        'Creates "Personal" and "Work" profiles, each with its own folder. Before the first sign-in of each one, a separate browser window opens so their accounts do not replace each other.',
+      foldersIn: 'Their folders, with chats and settings, are kept in:',
       createTemplates: 'Create Personal and Work',
       custom: 'Create a custom profile instead',
       noIsolatedApps:
@@ -494,6 +565,12 @@ export const en = {
       storageLocked:
         'The folder cannot be changed after creation, because that would change which sign-in the profile uses. Create a new profile instead.',
       customPath: 'Folder',
+      savedFolder: 'Folder to use',
+      newFolder: 'New folder (recommended)',
+      newFolderHelp:
+        'Suggested location. Chats, settings, and sign-in stay here, also after updates and after deleting the profile from Profile Switcher.',
+      savedFolderHelp:
+        "Continues with a deleted profile's folder, including its chats, settings, and any sign-in in it.",
       chooseProfileFolder: 'Choose profile folder',
       chooseWorkingDirectory: 'Choose working directory',
       noFolderChosen: 'No folder chosen',
@@ -510,7 +587,7 @@ export const en = {
       isolationDocumented: 'Isolation: {mechanism}',
       isolationNotDocumented: 'Isolation: not supported',
       experimentalStorage:
-        'Experimental: Claude Desktop does not officially support separate folders. Read the notes on the profile before relying on it.',
+        'Experimental: {app} does not officially support separate folders. Read the notes on the profile before relying on it.',
       detected: 'Installed{version}',
       notDetected: 'Not found',
       unsupportedPlatform: 'Not available on this OS',
@@ -540,7 +617,7 @@ export const en = {
       verify: 'Verify',
       verifying: 'Verifying…',
       verifyHelp:
-        'Runs the installed application to report which folder and account it uses for this profile. Nothing is stored.',
+        'Runs the installed application to report which folder and account it uses for this profile, and warns if another profile uses the same account. Nothing is stored.',
       verificationTitle: 'Verification result',
       verifiedFolderMatch:
         'The application reports this profile’s folder. Configuration isolation confirmed.',
@@ -556,6 +633,9 @@ export const en = {
       plan: 'Plan',
       authMethod: 'Method',
       strippedVariables: 'Removed for this launch: {variables}',
+      sameAccount:
+        'Signed in to the same account as {names}. If they should use different accounts, sign out in this profile and sign in again from its own browser window.',
+      openSignInBrowser: 'Open its {browser} window',
       notStored: 'Shown for this session only; never saved by Profile Switcher.',
       copyCommandTitle: 'Run it yourself',
       copyCommandHelp:
@@ -587,10 +667,10 @@ export const en = {
       title: 'Delete "{name}"?',
       body: 'The profile will be removed from Profile Switcher.',
       keepsData:
-        'Its configuration folder — including any sign-in and history stored there — is NOT deleted. It stays at:',
+        'Its configuration folder, with any sign-in and history in it, and the data of its own browser window are NOT deleted. The folder stays at:',
       noData: 'This profile uses the application’s default configuration, which is not affected.',
       confirm: 'Delete profile',
-      deleted: 'Deleted "{name}". Its folder was kept on disk.',
+      deleted: 'Deleted "{name}". Its folder was kept; a new profile can continue with it.',
       deletedNoFolder: 'Deleted "{name}".',
     },
     runtime: {
@@ -654,12 +734,12 @@ export const en = {
       terminal: 'Terminal',
       signInBrowser: 'Sign-in browser',
       signInBrowserHelp:
-        "Claude Code signs in through your browser, which approves whichever account the browser is signed in to. Each profile gets its own browser profile, so each one stays signed in to its own account. Profile Switcher never reads the browser's data.",
+        "Sign-in pages approve whichever account the browser is signed in to. Each profile gets its own browser window, opened before its first sign-in, so each one stays signed in to its own account. Profile Switcher never reads the browser's data.",
       signInBrowserAuto: 'Default browser ({browser})',
       signInBrowserAutoNone: 'Automatic (no supported browser found)',
       signInBrowserOff: 'Off: use the default browser as it is (shared sign-in)',
       signInBrowserUnsupported:
-        'Separate sign-in browsers are not available on Windows. Use a private window for each account when signing in.',
+        'Separate sign-in browsers are not available on this operating system. Use a private window for each account when signing in.',
       signInBrowserSafari:
         'Your default browser cannot open a separate profile from Profile Switcher; {browser} is used instead.',
       terminals: {
@@ -694,12 +774,21 @@ export const en = {
       experimental: 'Experimental',
       experimentalHelp:
         'Features that rely on undocumented behavior of other applications. They are off by default and may stop working after an update of those applications.',
-      claudeDesktopIsolation: 'Separate Claude Desktop profiles',
-      claudeDesktopIsolationHelp:
-        "Lets Claude Desktop profiles have their own folder, so several accounts can run side by side. It uses Chromium's --user-data-dir option, which Anthropic does not document or support: an update may break it, browser sign-ins may finish in the wrong window, and Profile Switcher cannot confirm which account each window uses.",
-      claudeDesktopIsolationToggle: 'Turn on (I understand the risks above)',
-      claudeDesktopIsolationOffNote:
-        'Turning it off keeps your Claude Desktop profiles and their folders, but they cannot be opened until it is on again.',
+      experimentToggle: 'Turn on (I understand the risks above)',
+      experiments: {
+        claudeDesktopIsolation: {
+          title: 'Separate Claude Desktop profiles',
+          help: "Lets Claude Desktop profiles have their own folder, so several accounts can run side by side. It uses Chromium's --user-data-dir option, which Anthropic does not document or support: an update may break it, browser sign-ins may finish in the wrong window, and Profile Switcher cannot confirm which account each window uses.",
+          offNote:
+            'Turning it off keeps your Claude Desktop profiles and their folders, but they cannot be opened until it is on again.',
+        },
+        cursorAgentIsolation: {
+          title: 'Separate Cursor Agent CLI profiles',
+          help: 'Lets Cursor Agent CLI profiles have their own sign-in on Linux. It uses a credential setting that Cursor does not document, so an update may break it. The sign-in is kept in a file only you can read, not in the system keyring, and commands the agent runs do not see your settings in ~/.config.',
+          offNote:
+            'Turning it off keeps these profiles and their folders, but they cannot be opened until it is on again.',
+        },
+      },
       applications: 'Applications',
       notFound: 'Not found',
       unsupported: 'Not available on this OS',

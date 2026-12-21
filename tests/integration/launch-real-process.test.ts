@@ -8,7 +8,7 @@ import { createNodeSystemContext } from '../../src/main/system';
 import type { Profile } from '../../src/shared/domain/profile';
 import { nullLogger } from '../helpers/fake-system';
 
-const NO_EXPERIMENTS = { claudeDesktopIsolation: false };
+const NO_EXPERIMENTS = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 
 /**
  * Spawns real processes (no mocks) through the production Launcher on Linux,
@@ -59,6 +59,7 @@ describe.runIf(process.platform === 'linux')('real process launch (Linux)', () =
       updatedAt: '2026-01-01T00:00:00.000Z',
       lastLaunch: null,
       manualCheck: null,
+      signInConfirmed: [],
     };
     const plan = adapter.buildLaunchPlan({
       profile,

@@ -66,6 +66,9 @@ export function createCodexCliAdapter(): EnvHomeCliAdapter {
     knownLocations,
     credentialVariables: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
     providerVariables: [],
+    // Codex opens links with Rust's webbrowser crate (checked with Codex CLI 0.179.0 on Linux).
+    honorsBrowserVariable: { platforms: ['linux'], splitsValue: true },
+    accountUrl: 'https://chatgpt.com/',
     mechanism: msg('mechanism.codexCli'),
     projectFiles: 'AGENTS.md, .codex/',
     messages: {

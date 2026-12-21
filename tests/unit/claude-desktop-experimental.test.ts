@@ -9,8 +9,8 @@ import { fakeFiles, fakeSystem } from '../helpers/fake-system';
 const adapter = new ClaudeDesktopAdapter();
 const DIR =
   '/Users/ana/Library/Application Support/Profile Switcher/profiles/claude-desktop/work-k3m9tq';
-const ON = { claudeDesktopIsolation: true };
-const OFF = { claudeDesktopIsolation: false };
+const ON = { claudeDesktopIsolation: true, cursorAgentIsolation: false };
+const OFF = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 const okFs: ProfileFsState = {
   dataDirectory: 'ok',
   dataDirectoryRecreatable: true,
@@ -37,13 +37,14 @@ function profile(overrides: Partial<Profile> = {}): Profile {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     ...overrides,
   };
 }
 
 function evaluate(options: {
   profile?: Profile;
-  experimental?: { claudeDesktopIsolation: boolean };
+  experimental?: { claudeDesktopIsolation: boolean; cursorAgentIsolation: boolean };
   detection?: DetectionResult;
   fsState?: ProfileFsState;
 }) {

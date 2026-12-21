@@ -57,6 +57,8 @@ export interface EnvHomeCliSpec {
    * credential option: they would move the stored sign-in out of that folder.
    */
   locationVariables?: readonly string[];
+  /** See AppAdapter.accountUrl. */
+  accountUrl: string;
   /** See AppAdapter.honorsBrowserVariable. */
   honorsBrowserVariable?: AppAdapter['honorsBrowserVariable'];
   mechanism: Message;
@@ -74,7 +76,7 @@ export interface EnvHomeCliSpec {
   };
 }
 
-function invocation(system: SystemContext, executable: string, args: string[]) {
+export function invocation(system: SystemContext, executable: string, args: string[]) {
   if (system.platform === 'win32' && isWindowsShim(executable)) {
     return windowsShimInvocation(executable, args, '/c', windowsComspec(system));
   }
@@ -121,6 +123,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
   readonly credentialVariables: readonly string[];
   readonly providerVariables: readonly EnvSwitch[];
   readonly honorsBrowserVariable: AppAdapter['honorsBrowserVariable'];
+  readonly accountUrl: string;
 
   constructor(private readonly spec: EnvHomeCliSpec) {
     this.id = spec.id;
@@ -130,6 +133,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
     this.credentialVariables = spec.credentialVariables;
     this.providerVariables = spec.providerVariables;
     this.honorsBrowserVariable = spec.honorsBrowserVariable;
+    this.accountUrl = spec.accountUrl;
   }
 
   reservedDirectories(system: SystemContext): string[] {
@@ -387,6 +391,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
       loggedIn: reading.loggedIn,
       authMethod: reading.authMethod,
       account: { email: null, organization: null, subscription: null },
+      sameAccountProfileIds: [],
       strippedVariables: presentVariables(
         system.env,
         plan.env.unset.filter((name) => name !== this.spec.homeVariable),

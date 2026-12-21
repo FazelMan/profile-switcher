@@ -22,6 +22,14 @@ export const CLAUDE_CODE_ID = 'claude-code';
 /** Documented variable that relocates Claude Code's configuration directory. */
 export const CLAUDE_CONFIG_DIR_VAR = 'CLAUDE_CONFIG_DIR';
 
+/**
+ * Names the folder whose stored sign-in Claude Code uses, taking precedence
+ * over CLAUDE_CONFIG_DIR (observed with Claude Code 2.1.354: it opens
+ * `.credentials.json` there instead). Left set, every profile would share
+ * one sign-in, so it is removed from every launch.
+ */
+export const CLAUDE_SECURE_STORAGE_VAR = 'CLAUDE_SECURESTORAGE_CONFIG_DIR';
+
 const VERSION_TIMEOUT_MS = 8_000;
 const VERIFY_TIMEOUT_MS = 20_000;
 
@@ -74,6 +82,7 @@ export function claudeCodeEnvChanges(
   const unset: string[] = profile.launch.inheritCredentialEnv
     ? []
     : [...CLAUDE_CREDENTIAL_OVERRIDE_VARS];
+  unset.push(CLAUDE_SECURE_STORAGE_VAR);
   const set: Record<string, string> = {};
   if (profile.storage.kind === 'app-default' || dataDirectory === null) {
     // "Application default" must mean Claude Code's own default, even if
@@ -114,6 +123,7 @@ export class ClaudeCodeAdapter implements AppAdapter {
   readonly credentialVariables = CLAUDE_CREDENTIAL_OVERRIDE_VARS;
   readonly providerVariables = CLAUDE_PROVIDER_SWITCHES;
   readonly honorsBrowserVariable = true;
+  readonly accountUrl = 'https://claude.ai/';
   readonly desktopCompanion = 'claude-desktop';
 
   reservedDirectories(system: SystemContext): string[] {
@@ -228,6 +238,7 @@ export class ClaudeCodeAdapter implements AppAdapter {
 
     const sharedLimitations: Message[] = [
       msg('compat.claudeCode.limitation.projectFiles'),
+      msg('compat.claudeCode.limitation.historyCleanup'),
       msg('compat.claudeCode.limitation.managedSettings'),
       msg('compat.claudeCode.limitation.entitlements'),
     ];
@@ -384,6 +395,7 @@ export class ClaudeCodeAdapter implements AppAdapter {
           pick(account, ['orgName', 'organizationName']),
         subscription: pick(data, ['subscriptionType']) ?? pick(account, ['subscriptionType']),
       },
+      sameAccountProfileIds: [],
       strippedVariables: presentVariables(
         system.env,
         plan.env.unset.filter((name) => name !== CLAUDE_CONFIG_DIR_VAR),

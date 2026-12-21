@@ -90,7 +90,11 @@ export interface AppSummary {
   /** Shells the copy-command feature can target on this OS. */
   copyCommandShells: CommandShell[];
   experimental: ExperimentalSupport | null;
-  /** Sign-in links open in a separate browser profile per Profile Switcher profile. */
+  /** Where managed folders for this application's profiles are created. */
+  managedRoot: string;
+  /** IDs of managed folders left behind by deleted profiles, which a new profile may continue with. */
+  savedFolders: string[];
+  /** Sign-in links open by themselves in a separate browser profile per Profile Switcher profile. */
   signInBrowser: boolean;
   /**
    * A desktop app that can be opened with this profile's account (Claude Code

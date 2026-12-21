@@ -20,6 +20,7 @@ function profile(id: string, name: string, overrides: Partial<Profile> = {}): Pr
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     ...overrides,
   };
 }
@@ -130,7 +131,7 @@ describe('metadataDocumentSchema invariants', () => {
   });
 });
 
-describe('migrations 1 → 2 → 3', () => {
+describe('migrations 1 → 2 → 3 → 4', () => {
   it('upgrades a 0.1.x document without changing what existing profiles do', () => {
     const v1 = {
       schemaVersion: 1,
@@ -165,17 +166,22 @@ describe('migrations 1 → 2 → 3', () => {
     expect(outcome.kind).toBe('migrated');
     if (outcome.kind !== 'migrated') return;
     const parsed = metadataDocumentSchema.parse(outcome.document);
-    expect(parsed.schemaVersion).toBe(3);
+    expect(parsed.schemaVersion).toBe(4);
     expect(parsed.settings).toEqual({
       theme: 'dark',
       language: 'en',
       cliLaunchBehavior: 'copy-command',
       preferredTerminal: 'auto',
       launchModes: {},
-      experimental: { claudeDesktopIsolation: false },
+      experimental: { claudeDesktopIsolation: false, cursorAgentIsolation: false },
       signInBrowser: 'auto',
     });
-    expect(parsed.profiles[0]).toMatchObject({ id: 'work-abc', manualCheck: null });
+    expect(parsed.profiles[0]).toMatchObject({
+      id: 'work-abc',
+      manualCheck: null,
+      // Shows the separate-browser step once, also for profiles signed in before it existed.
+      signInConfirmed: [],
+    });
     expect(parsed.lastLaunchedProfileId).toBe('work-abc');
   });
 });

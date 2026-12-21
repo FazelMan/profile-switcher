@@ -5,6 +5,7 @@ import {
   defaultBrowserId,
   detectBrowsers,
   parseMacDefaultBrowser,
+  parseWindowsDefaultBrowser,
   type InstalledBrowser,
 } from '../../src/main/browsers';
 import { fakeFiles, fakeRunner, fakeSystem } from '../helpers/fake-system';
@@ -53,6 +54,39 @@ describe('default browser', () => {
       runner: fakeRunner(() => ({ exitCode: 0, stdout: json })),
     });
     expect(await defaultBrowserId(system)).toBeNull();
+  });
+
+  it('reads the https ProgId from the Windows registry and finds installed browsers', async () => {
+    const output = [
+      '',
+      'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice',
+      '    ProgId    REG_SZ    ChromeHTML',
+      '',
+    ].join('\r\n');
+    expect(parseWindowsDefaultBrowser(output)).toBe('chrome');
+    expect(parseWindowsDefaultBrowser(output.replace('ChromeHTML', 'MSEdgeHTM'))).toBe('edge');
+    expect(
+      parseWindowsDefaultBrowser(output.replace('ChromeHTML', 'FirefoxURL-308046B0AF4A39CB')),
+    ).toBe('firefox');
+    expect(parseWindowsDefaultBrowser(output.replace('ChromeHTML', 'OperaStable'))).toBeNull();
+    expect(parseWindowsDefaultBrowser('ERROR: not found')).toBeNull();
+
+    const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+    const userChrome = 'C:\\Users\\t\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe';
+    const runner = fakeRunner(() => ({ exitCode: 0, stdout: output }));
+    const system = fakeSystem({
+      platform: 'win32',
+      homeDir: 'C:\\Users\\t',
+      env: { SystemRoot: 'C:\\Windows' },
+      files: fakeFiles({ [edge]: 'file', [userChrome]: 'file' }),
+      runner,
+    });
+    expect((await detectBrowsers(system)).map((b) => [b.id, b.path])).toEqual([
+      ['chrome', userChrome],
+      ['edge', edge],
+    ]);
+    expect(await defaultBrowserId(system)).toBe('chrome');
+    expect(runner.calls[0]?.file).toBe('C:\\Windows\\System32\\reg.exe');
   });
 
   it('asks xdg-settings on Linux', async () => {

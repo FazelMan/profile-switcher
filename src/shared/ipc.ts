@@ -13,6 +13,7 @@ import type {
   IsolationLevel,
   LaunchMethod,
   Profile,
+  SignInTarget,
   UpdateProfileInput,
 } from './domain/profile';
 import type { Settings, SettingsPatch, TerminalId } from './domain/settings';
@@ -36,6 +37,7 @@ export const IPC_CHANNELS = {
   openLink: 'links:open',
   getRuntime: 'runtime:get',
   setManualCheck: 'profiles:set-manual-check',
+  openSignInBrowser: 'profiles:open-sign-in-browser',
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -55,14 +57,14 @@ export interface EnvironmentSummary {
   providerOverrideVariables: string[];
   /** Terminal choices that apply to this OS. */
   terminals: TerminalId[];
-  /** Browsers that can open sign-in pages with a separate profile. */
+  /** Browsers that can be opened with a separate profile for signing in. */
   browsers: {
     installed: Array<{ id: string; name: string }>;
     /** The OS default browser, when it is one of the supported ones. */
     defaultId: string | null;
     /** The browser the current setting resolves to; null when off or none is available. */
     resolved: { id: string; name: string } | null;
-    /** False where separate sign-in browsers cannot work (Windows). */
+    /** Whether separate browser windows can be opened on this OS. */
     supported: boolean;
   };
 }
@@ -154,6 +156,11 @@ export interface VerificationReport {
   /** Account details reported by the application. Shown transiently; never persisted. */
   account: { email: string | null; organization: string | null; subscription: string | null };
   strippedVariables: string[];
+  /**
+   * Other profiles of the same application that are signed in to the same
+   * account right now. Empty when the application does not report accounts.
+   */
+  sameAccountProfileIds: string[];
 }
 
 export interface DirectoryChoice {
@@ -191,18 +198,63 @@ export interface SwitchCandidate {
  */
 export type SwitchDecision = { action: 'keep' } | { action: 'close'; launchIds: string[] };
 
+/**
+ * The step before a profile's first sign-in. Sign-in pages approve whichever
+ * account the browser is signed in to, so a second profile signed in from the
+ * same browser gets (or replaces) the first one's account.
+ */
+export interface SignInStep {
+  target: SignInTarget;
+  /** The application that is about to sign in. */
+  appName: string;
+  /** Host name of the page where the user signs in to the right account. */
+  site: string;
+  /** Browser that opens this profile's own window; null when none is available or it is off. */
+  browser: string | null;
+  /** Why `browser` is null: turned off in Settings, or no supported browser was found. */
+  browserUnavailable: 'off' | 'not-found' | null;
+  /** False when the OS default browser cannot be opened with a separate profile (e.g. Safari). */
+  defaultBrowserSupported: boolean;
+  /** The application opens its sign-in page in that window by itself. */
+  automatic: boolean;
+  /** Names of the same application's other profiles, whose accounts could be mixed up. */
+  otherProfiles: string[];
+  /**
+   * Running instances that could receive this profile's sign-in instead of
+   * it (Claude Desktop's sign-in link reaches only one running instance).
+   * They must be closed before the sign-in.
+   */
+  mustClose: SwitchCandidate[];
+  /** The sign-in returns through an OS-wide link, so instances started elsewhere must be closed too. */
+  linkReachesAnyInstance: boolean;
+}
+
+/** The user's confirmation of a SignInStep. */
+export interface SignInDecision {
+  /** Launch IDs from `mustClose` the user agreed to close. */
+  closeLaunchIds: string[];
+}
+
 export interface LaunchRequest {
   switch?: SwitchDecision;
+  /** Absent until the user has confirmed the sign-in step. */
+  signIn?: SignInDecision;
+  /** Only go through the sign-in step (before copying a launch command); launch nothing. */
+  prepareOnly?: boolean;
   /**
    * `desktop` opens the profile's desktop companion (Claude Code profile →
    * Claude Desktop with this profile's own data folder) instead of the
    * application itself.
    */
-  target?: 'app' | 'desktop';
+  target?: SignInTarget;
 }
 
 export type LaunchResult =
   | { kind: 'launched'; snapshot: Snapshot; report: LaunchReport }
+  /** Nothing was launched: the profile has not signed in yet and the user must confirm how. */
+  | { kind: 'confirm-sign-in'; step: SignInStep }
+  /** Answer to `prepareOnly`: the profile may be started. */
+  | { kind: 'ready'; snapshot: Snapshot }
   | {
       kind: 'confirm-switch';
       /** Confirmed running instances of other profiles of the same application. */
@@ -228,6 +280,8 @@ export interface ProfileSwitcherApi {
   setManualCheck(id: string, checked: boolean): Promise<Result<Snapshot>>;
   verifyProfile(id: string): Promise<Result<VerificationReport>>;
   openProfileDirectory(id: string): Promise<Result<null>>;
+  /** Opens the profile's own browser window at the account's site. */
+  openSignInBrowser(id: string, target: SignInTarget): Promise<Result<{ browser: string }>>;
   copyLaunchCommand(id: string, shell: CommandShell): Promise<Result<{ command: string }>>;
   updateSettings(patch: SettingsPatch): Promise<Result<Snapshot>>;
   chooseDirectory(

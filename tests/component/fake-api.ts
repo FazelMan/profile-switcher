@@ -26,6 +26,8 @@ export const claudeCodeApp: AppSummary = {
   supportsCopyCommand: true,
   copyCommandShells: ['posix', 'fish'],
   experimental: null,
+  managedRoot: '/data/profiles/claude-code',
+  savedFolders: [],
   signInBrowser: true,
   desktopCompanion: { appId: 'claude-desktop', displayName: 'Claude Desktop', available: false },
   detection: {
@@ -50,6 +52,8 @@ export const claudeDesktopApp: AppSummary = {
   supportsVerification: false,
   supportsCopyCommand: false,
   copyCommandShells: [],
+  managedRoot: '/data/profiles/claude-desktop',
+  savedFolders: [],
   signInBrowser: false,
   desktopCompanion: null,
   experimental: {
@@ -98,6 +102,7 @@ export function makeProfile(overrides: Partial<ProfileView> = {}): ProfileView {
     updatedAt: '2026-01-01T00:00:00.000Z',
     lastLaunch: null,
     manualCheck: null,
+    signInConfirmed: [],
     dataDirectory: '/data/profiles/claude-code/work-abc234',
     compatibility: isolatedReport,
     ...overrides,
@@ -163,7 +168,7 @@ export function createFakeApi(
         storage:
           input.storage.kind === 'custom'
             ? { kind: 'custom', path: input.storage.path }
-            : input.storage,
+            : { kind: input.storage.kind },
       });
       snapshot = { ...snapshot, profiles: [...snapshot.profiles, profile] };
       return ok({ snapshot, profileId: profile.id });
@@ -175,20 +180,22 @@ export function createFakeApi(
       return ok({ snapshot, retainedDirectory: removed?.dataDirectory ?? null });
     }),
     launchProfile: vi.fn((_id: string, _request: LaunchRequest): Promise<Result<LaunchResult>> =>
-      ok({
-        kind: 'launched',
-        snapshot,
-        report: {
-          launchId: 'abcdef123456',
-          closedProfileIds: [],
-          tracking: 'pid-file',
-          method: 'terminal',
-          isolation: 'isolated',
-          terminal: 'XTerm',
-          pid: 1,
-          notes: [],
-        },
-      }),
+      _request.prepareOnly
+        ? ok({ kind: 'ready', snapshot })
+        : ok({
+            kind: 'launched',
+            snapshot,
+            report: {
+              launchId: 'abcdef123456',
+              closedProfileIds: [],
+              tracking: 'pid-file',
+              method: 'terminal',
+              isolation: 'isolated',
+              terminal: 'XTerm',
+              pid: 1,
+              notes: [],
+            },
+          }),
     ),
     setManualCheck: vi.fn((id: string, checked: boolean) => {
       snapshot = {
@@ -217,9 +224,11 @@ export function createFakeApi(
         authMethod: 'claude.ai',
         account: { email: 'me@example.com', organization: null, subscription: 'pro' },
         strippedVariables: [],
+        sameAccountProfileIds: [],
       }),
     ),
     openProfileDirectory: vi.fn(() => ok(null)),
+    openSignInBrowser: vi.fn(() => ok({ browser: 'Google Chrome' })),
     copyLaunchCommand: vi.fn(() => ok({ command: 'env claude' })),
     updateSettings: vi.fn((patch: SettingsPatch) => {
       snapshot = {

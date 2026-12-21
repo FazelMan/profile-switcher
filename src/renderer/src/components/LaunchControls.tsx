@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { useController } from '../state';
 import { Button } from './Button';
 import { Modal } from './Modal';
+import { SignInDialog } from './SignInDialog';
 import { SwitchDialog } from './SwitchDialog';
 
 type Actions = ReturnType<typeof useProfileActions>;
@@ -97,7 +98,7 @@ export function LaunchControls({
   );
 }
 
-/** Dialogs a launch may need: Switch-mode confirmation and the Claude Desktop opt-in. */
+/** Dialogs a launch may need: the first sign-in step, Switch-mode confirmation and the Claude Desktop opt-in. */
 export function LaunchDialogs({
   profile,
   app,
@@ -111,6 +112,17 @@ export function LaunchDialogs({
   const { busy, pendingSwitch, resolveSwitch, cancelSwitch, desktopOptIn } = actions;
   return (
     <>
+      {actions.pendingSignIn && (
+        <SignInDialog
+          profile={profile}
+          pending={actions.pendingSignIn}
+          busy={busy !== null}
+          onOpenBrowser={async (target) => (await actions.openSignInBrowser(target)).ok}
+          onRecheck={actions.recheckSignIn}
+          onConfirm={() => void actions.confirmSignIn()}
+          onCancel={actions.cancelSignIn}
+        />
+      )}
       {pendingSwitch && (
         <SwitchDialog
           profile={profile}
@@ -144,7 +156,7 @@ export function LaunchDialogs({
           <div className="switch-dialog">
             <p>{ui.desktopOptIn.body}</p>
             <div className="callout tone-warn">
-              <p>{ui.settings.claudeDesktopIsolationHelp}</p>
+              <p>{ui.settings.experiments.claudeDesktopIsolation.help}</p>
             </div>
           </div>
         </Modal>

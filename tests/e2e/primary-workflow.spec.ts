@@ -90,6 +90,20 @@ async function launchApp(): Promise<{ app: ElectronApplication; page: Page }> {
   return { app, page };
 }
 
+/** Goes through the step before a profile's first sign-in: open its own browser window, continue. */
+async function confirmSignIn(page: Page, name: string, screenshot?: string): Promise<void> {
+  const dialog = page.getByRole('dialog', {
+    name: `Sign in to "${name}" in its own browser window`,
+  });
+  const next = dialog.getByRole('button', { name: 'Continue' });
+  await expect(next).toBeDisabled();
+  if (screenshot) await page.screenshot({ path: screenshot });
+  await dialog.getByRole('button', { name: `Open Google Chrome for "${name}"` }).click();
+  await expect(next).toBeEnabled();
+  await next.click();
+  await expect(dialog).toHaveCount(0);
+}
+
 test.beforeAll(() => {
   workDir = mkdtempSync(path.join(os.tmpdir(), 'profile-switcher-e2e-'));
   dataDir = path.join(workDir, 'data');
@@ -194,6 +208,8 @@ test('create, inspect, verify, launch, and persist profiles', async () => {
   const personalCard = cardFor('Personal');
   const workCard = cardFor('Work');
   await personalCard.getByRole('button', { name: 'Launch' }).click();
+  expect(launchRecords()).toEqual([]);
+  await confirmSignIn(page, 'Personal');
   await expect(page.getByText('Launched "Personal"', { exact: false })).toBeVisible();
   await expect(personalCard.getByTestId('runtime-indicator')).toHaveText(
     /Running · folder confirmed/,
@@ -202,6 +218,7 @@ test('create, inspect, verify, launch, and persist profiles', async () => {
 
   // 5. Launch Work WITHOUT closing Personal; both run at the same time.
   await workCard.getByRole('button', { name: 'Launch' }).click();
+  await confirmSignIn(page, 'Work', path.join(screenshotDir, 'sign-in-step.png'));
   await expect(workCard.getByTestId('runtime-indicator')).toHaveText(/Running · folder confirmed/, {
     timeout: 20_000,
   });
@@ -273,7 +290,7 @@ test('create, inspect, verify, launch, and persist profiles', async () => {
   // 9. Deleting a profile keeps its folder (and the sign-in stored there) on disk.
   await page.getByRole('button', { name: 'Delete: Work' }).click();
   const confirm = page.getByRole('dialog');
-  await expect(confirm.getByText('is NOT deleted', { exact: false })).toBeVisible();
+  await expect(confirm.getByText('are NOT deleted', { exact: false })).toBeVisible();
   await confirm.getByRole('button', { name: 'Delete profile' }).click();
   await expect(page.getByTestId('profile-card')).toHaveCount(1);
   expect(existsSync(profileDir(work!))).toBe(true);

@@ -25,7 +25,7 @@ import { createRedactor } from '../../src/main/diagnostics/redact';
 import { AppFailure } from '../../src/shared/domain/errors';
 import { createProfileInputSchema, type CreateProfileInput } from '../../src/shared/domain/profile';
 import type { DiagnosticsReport, LaunchReport } from '../../src/shared/ipc';
-import { fakeRunner, nullLogger, realFsSystem } from '../helpers/fake-system';
+import { fakeRunner, nullLogger, SIGN_IN_CONFIRMED, realFsSystem } from '../helpers/fake-system';
 
 const isWindows = process.platform === 'win32';
 const SECRET = 'sk-ant-integration-secret-value';
@@ -309,7 +309,7 @@ describe('editing and deleting', () => {
       path.join(dir, '.credentials.json'),
       '{"simulated":"sign-in owned by Claude Code"}',
     );
-    await svc.launch(id);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
 
     const retained = await svc.delete(id);
     expect(retained).toBe(dir);
@@ -325,7 +325,7 @@ describe('launching and verification', () => {
   it('launches with the profile directory and records the outcome', async () => {
     const { svc } = await service();
     const id = await svc.create(input());
-    const outcome = await svc.launch(id);
+    const outcome = await svc.launch(id, SIGN_IN_CONFIRMED);
     expect(outcome.kind === 'launched' && outcome.report.terminal).toBe('Test terminal');
     const plan = launches[0]!;
     expect(plan.type).toBe('cli');
@@ -346,7 +346,7 @@ describe('launching and verification', () => {
     const { svc } = await service();
     const id = await svc.create(input());
     launchFailure = new AppFailure('TERMINAL_NOT_FOUND');
-    await expectCode(svc.launch(id), 'TERMINAL_NOT_FOUND');
+    await expectCode(svc.launch(id, SIGN_IN_CONFIRMED), 'TERMINAL_NOT_FOUND');
     const snapshot = await svc.snapshot();
     expect(snapshot.profiles[0]!.lastLaunch).toMatchObject({
       outcome: 'failed',
@@ -359,7 +359,7 @@ describe('launching and verification', () => {
     const { svc } = await service({ withClaude: false });
     const id = await svc.create(input());
     expect((await svc.snapshot()).profiles[0]!.compatibility.state).toBe('ApplicationNotFound');
-    await expectCode(svc.launch(id), 'LAUNCH_NOT_AVAILABLE');
+    await expectCode(svc.launch(id, SIGN_IN_CONFIRMED), 'LAUNCH_NOT_AVAILABLE');
     expect(launches).toHaveLength(0);
   });
 
@@ -368,7 +368,7 @@ describe('launching and verification', () => {
     const id = await svc.create(input());
     const dir = path.join(paths.profilesRoot, 'claude-code', id);
     rmSync(dir, { recursive: true });
-    await svc.launch(id);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
     expect(existsSync(dir)).toBe(true);
   });
 
@@ -390,7 +390,7 @@ describe('credential hygiene', () => {
   it('never writes environment secrets to metadata, snapshots, or diagnostics', async () => {
     const { svc, sys } = await service();
     const id = await svc.create(input({ description: 'Sign in as work account' }));
-    await svc.launch(id);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
     await svc.verify(id);
     const snapshot = await svc.snapshot();
     expect(snapshot.environment.credentialOverrideVariables).toEqual(['ANTHROPIC_API_KEY']);

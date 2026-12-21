@@ -124,7 +124,14 @@ describe('IPC argument validation', () => {
     ['settings:update', [{ launchModes: { 'claude-code': 'exclusive' } }]],
     ['settings:update', [{ launchModes: { '../x': 'switch' } }]],
     ['settings:update', [{ experimental: { claudeDesktopIsolation: 'yes' } }]],
-    ['settings:update', [{ experimental: { claudeDesktopIsolation: true, other: true } }]],
+    [
+      'settings:update',
+      [
+        {
+          experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false, other: true },
+        },
+      ],
+    ],
     ['settings:update', [{ language: 'de' }]],
     ['profiles:delete', ['WORK']],
     ['profiles:open-directory', ['/etc']],

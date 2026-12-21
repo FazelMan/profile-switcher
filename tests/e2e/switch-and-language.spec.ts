@@ -89,6 +89,20 @@ async function launchApp(lang: string): Promise<{ app: ElectronApplication; page
   return { app, page };
 }
 
+/** Goes through the step before a profile's first sign-in: open its own browser window, continue. */
+async function confirmSignIn(page: Page, name: string, screenshot?: string): Promise<void> {
+  const dialog = page.getByRole('dialog', {
+    name: `Sign in to "${name}" in its own browser window`,
+  });
+  const next = dialog.getByRole('button', { name: 'Continue' });
+  await expect(next).toBeDisabled();
+  if (screenshot) await page.screenshot({ path: screenshot });
+  await dialog.getByRole('button', { name: `Open Google Chrome for "${name}"` }).click();
+  await expect(next).toBeEnabled();
+  await next.click();
+  await expect(dialog).toHaveCount(0);
+}
+
 test.beforeEach(() => {
   workDir = mkdtempSync(path.join(os.tmpdir(), 'profile-switcher-e2e-switch-'));
   dataDir = path.join(workDir, 'data');
@@ -126,6 +140,7 @@ test('Switch mode closes the running profile only after confirmation', async () 
   const cardFor = (name: string) =>
     cards.filter({ has: page.getByRole('heading', { name, level: 3 }) });
   await cardFor('Personal').getByRole('button', { name: 'Launch' }).click();
+  await confirmSignIn(page, 'Personal');
   await expect(cardFor('Personal').getByTestId('runtime-indicator')).toHaveText(/Running/, {
     timeout: 20_000,
   });
@@ -134,6 +149,7 @@ test('Switch mode closes the running profile only after confirmation', async () 
 
   // Launching Work asks first; cancelling changes nothing.
   await cardFor('Work').getByRole('button', { name: 'Launch' }).click();
+  await confirmSignIn(page, 'Work');
   let dialog = page.getByRole('dialog', { name: 'Switch to "Work"?' });
   await expect(dialog.getByTestId('switch-list')).toContainText(
     `Personal · PID ${personalRecord!.pid}`,
@@ -181,6 +197,11 @@ test('a Persian system starts in Persian, right to left, and English can be chos
   );
   expect(loadedFaces).toBeGreaterThan(0);
   await page.screenshot({ path: path.join(screenshotDir, 'dashboard-fa.png') });
+
+  await page.getByTestId('profile-card').last().getByRole('button', { name: 'اجرا' }).click();
+  await expect(page.getByTestId('sign-in-dialog')).toBeVisible();
+  await page.screenshot({ path: path.join(screenshotDir, 'sign-in-step-fa.png') });
+  await page.getByRole('button', { name: 'انصراف' }).click();
 
   await page.getByRole('button', { name: 'تنظیمات' }).click();
   await expect(page.getByRole('heading', { name: 'اجرای چند پروفایل' })).toBeVisible();

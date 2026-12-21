@@ -30,6 +30,8 @@ export const experimentalSettingsSchema = z
   .object({
     /** Separate Claude Desktop profiles through Chromium's --user-data-dir option. */
     claudeDesktopIsolation: z.boolean(),
+    /** Separate Cursor command-line agent sign-ins through its file credential store (Linux). */
+    cursorAgentIsolation: z.boolean(),
   })
   .strict();
 export type ExperimentalSettings = z.infer<typeof experimentalSettingsSchema>;
@@ -104,7 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cliLaunchBehavior: 'open-terminal',
   preferredTerminal: 'auto',
   launchModes: {},
-  experimental: { claudeDesktopIsolation: false },
+  experimental: { claudeDesktopIsolation: false, cursorAgentIsolation: false },
   signInBrowser: 'auto',
 };
 

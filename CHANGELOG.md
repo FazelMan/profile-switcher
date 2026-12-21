@@ -22,8 +22,40 @@ section matching the pushed tag as the GitHub Release notes.
   run side by side. An optional folder is opened in Cursor. macOS, Windows, and
   Linux (.deb/.rpm package or AppImage).
 
+- **A required step before a profile's first sign-in.** Sign-in pages approve
+  whichever account the browser is signed in to, so signing in Work from the
+  browser used for Personal gave Work the same account or signed Personal out.
+  Profile Switcher now starts a new profile only after the user has opened that
+  profile's own browser window (Chrome, Edge, Brave, Chromium, Vivaldi, or
+  Firefox; macOS, Windows, and Linux). Without a suitable browser (for example
+  only Safari), a warning names the profiles at risk, continuing needs explicit
+  acceptance, and **Check again** picks up a changed or newly installed
+  browser. Existing profiles show the step once.
+- **Claude Desktop sign-ins cannot land in another profile's window:** the
+  `claude://` link reaches only one open Claude Desktop, so other Claude
+  Desktop profiles are closed, after confirmation, before a first sign-in.
+- **Same-account warning:** Verify says when another profile is signed in to
+  the same account (Claude Code, Cursor Agent CLI).
+- **Cursor Agent CLI** (`cursor-agent`). Experimental, opt-in own sign-ins on
+  Linux; shared launch only on macOS and Windows, where its sign-in cannot be
+  separated without breaking other tools.
+- **Suggested and earlier folders.** The form shows where a profile's chats,
+  settings, and sign-in will be kept, and a new profile can continue with the
+  folder of a deleted one. Folder names of Persian profile names are readable.
+- Claude Code profiles say that Claude Code deletes chats older than 30 days
+  unless `cleanupPeriodDays` is set.
+- Codex CLI opens its sign-in page in the profile's own browser on Linux.
+
+### Security
+
+- `CLAUDE_SECURESTORAGE_CONFIG_DIR` is removed from every Claude Code launch.
+  Set in the user's environment, it made all profiles share one sign-in.
+- Electron 44.13.3, and fixed versions of vulnerable build tools.
+
 ### Changed
 
+- Profile list format 4 (`signInConfirmed`, `cursorAgentIsolation`). Format 3
+  files are upgraded automatically; older versions open them read-only.
 - Desktop applications can now be launched on Linux. They are started
   directly, without Profile Switcher's own AppImage and Electron variables.
 

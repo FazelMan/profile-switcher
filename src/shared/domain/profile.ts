@@ -139,6 +139,13 @@ export const manualCheckSchema = z
   .strict();
 export type ManualCheck = z.infer<typeof manualCheckSchema>;
 
+/**
+ * What a profile signs in to: the application itself, or its desktop
+ * companion (a Claude Code profile's Claude Desktop).
+ */
+export const SIGN_IN_TARGETS = ['app', 'desktop'] as const;
+export type SignInTarget = (typeof SIGN_IN_TARGETS)[number];
+
 export const profileSchema = z
   .object({
     id: profileIdSchema,
@@ -152,6 +159,12 @@ export const profileSchema = z
     updatedAt: z.iso.datetime(),
     lastLaunch: lastLaunchSchema.nullable(),
     manualCheck: manualCheckSchema.nullable(),
+    /**
+     * Targets for which the user has gone through the separate-browser step
+     * that precedes a profile's first sign-in. It records only that the step
+     * was shown and confirmed, not that a sign-in happened.
+     */
+    signInConfirmed: z.array(z.enum(SIGN_IN_TARGETS)).max(SIGN_IN_TARGETS.length),
   })
   .strict();
 export type Profile = z.infer<typeof profileSchema>;
@@ -163,7 +176,18 @@ export const createProfileInputSchema = z
     color: profileColorSchema,
     description: descriptionSchema.default(''),
     storage: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('managed') }).strict(),
+      z
+        .object({
+          kind: z.literal('managed'),
+          /**
+           * Continue with the folder a deleted profile left behind, including
+           * its history and sign-in. Only on the user's explicit choice.
+           */
+          reuseId: profileIdSchema.optional(),
+          /** Readable start of the folder's name, for templates whose name is translated. */
+          folderHint: z.enum(['personal', 'work']).optional(),
+        })
+        .strict(),
       z
         .object({
           kind: z.literal('custom'),
@@ -202,9 +226,55 @@ export function nameKey(name: string): string {
   return name.trim().normalize('NFKC').toLocaleLowerCase('en-US').replace(/\s+/g, ' ');
 }
 
+/** Latin equivalents for Persian and Arabic letters, so folder names stay readable. */
+const PERSIAN_LETTERS: Readonly<Record<string, string>> = {
+  ا: 'a',
+  آ: 'a',
+  أ: 'a',
+  إ: 'e',
+  ب: 'b',
+  پ: 'p',
+  ت: 't',
+  ث: 's',
+  ج: 'j',
+  چ: 'ch',
+  ح: 'h',
+  خ: 'kh',
+  د: 'd',
+  ذ: 'z',
+  ر: 'r',
+  ز: 'z',
+  ژ: 'zh',
+  س: 's',
+  ش: 'sh',
+  ص: 's',
+  ض: 'z',
+  ط: 't',
+  ظ: 'z',
+  ع: 'a',
+  غ: 'gh',
+  ف: 'f',
+  ق: 'gh',
+  ک: 'k',
+  ك: 'k',
+  گ: 'g',
+  ل: 'l',
+  م: 'm',
+  ن: 'n',
+  و: 'v',
+  ه: 'h',
+  ة: 'h',
+  ی: 'i',
+  ي: 'i',
+  ئ: 'i',
+  ؤ: 'o',
+};
+
 /** Converts a display name into a short slug used as the readable ID prefix. */
 export function slugify(name: string): string {
-  const slug = name
+  const slug = [...name.normalize('NFC')]
+    .map((char) => PERSIAN_LETTERS[char] ?? char)
+    .join('')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()

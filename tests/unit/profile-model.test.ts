@@ -72,6 +72,8 @@ describe('profile IDs', () => {
     expect(slugify('Ñandú Café')).toBe('nandu-cafe');
     expect(slugify('../../etc/passwd')).toBe('etc-passwd');
     expect(slugify('仕事')).toBe('profile');
+    expect(slugify('کاری')).toBe('kari');
+    expect(slugify('شخصی ۲')).toBe('shkhsi');
     expect(slugify('-'.repeat(10))).toBe('profile');
   });
 

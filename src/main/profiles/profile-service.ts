@@ -11,6 +11,7 @@ import {
   type CreateProfileRequest,
   type LastLaunch,
   type Profile,
+  type SignInTarget,
   type UpdateProfileRequest,
 } from '@shared/domain/profile';
 import { launchModeFor, type Settings, type SettingsPatch } from '@shared/domain/settings';
@@ -23,6 +24,8 @@ import type {
   LaunchRequest,
   ProfileView,
   RuntimeSnapshot,
+  SignInDecision,
+  SignInStep,
   Snapshot,
   SwitchCandidate,
   VerificationReport,
@@ -30,6 +33,7 @@ import type {
 import type { AdapterRegistry } from '../adapters/registry';
 import {
   browserVariableUsable,
+  experimentalFor,
   type AppAdapter,
   type LaunchPlan,
   type ProfileFsState,
@@ -58,6 +62,7 @@ import type { MetadataDocument } from '../storage/schema';
 import type { SystemContext } from '../system';
 import {
   createPrivateDirectory,
+  listSavedFolders,
   rollbackCreatedDirectories,
   validateCustomDirectory,
   validateWorkingDirectory,
@@ -89,15 +94,21 @@ function unknownAppReport(appId: string): CompatibilityReport {
   };
 }
 
-/** Result of a launch request: launched, or Switch mode needs the user's decision first. */
+/** Result of a launch request: launched, or the user has to decide something first. */
 export type LaunchOutcome =
   | { kind: 'launched'; report: LaunchReport }
+  | { kind: 'confirm-sign-in'; step: SignInStep }
+  | { kind: 'ready' }
   | { kind: 'confirm-switch'; running: SwitchCandidate[]; untrackedProfileIds: string[] };
 
 /** Storage kinds an adapter accepts right now, including enabled experimental ones. */
-export function effectiveStorageKinds(adapter: AppAdapter, settings: Settings): StorageKind[] {
+export function effectiveStorageKinds(
+  adapter: AppAdapter,
+  settings: Settings,
+  platform: NodeJS.Platform,
+): StorageKind[] {
   const kinds: StorageKind[] = [...adapter.storageKinds];
-  const experimental = adapter.experimental;
+  const experimental = experimentalFor(adapter, platform);
   if (experimental && settings.experimental[experimental.feature]) {
     for (const kind of experimental.storageKinds) if (!kinds.includes(kind)) kinds.push(kind);
   }
@@ -113,6 +124,8 @@ export class ProfileService {
     defaultId: null,
   };
   private notices: Message[] = [];
+  /** Sign-in steps confirmed in this session, in case they could not be saved. */
+  private readonly confirmedSignIns = new Set<string>();
   private detectionInFlight: Promise<void> | null = null;
 
   constructor(deps: ProfileServiceDeps) {
@@ -231,7 +244,9 @@ export class ProfileService {
       appInfo: this.deps.appInfo,
       environment,
       profiles,
-      apps: this.deps.registry.list().map((adapter) => this.appSummary(adapter, doc.settings)),
+      apps: await Promise.all(
+        this.deps.registry.list().map((adapter) => this.appSummary(adapter, doc)),
+      ),
       settings: doc.settings,
       notices: this.notices,
       readOnly: this.deps.store.isReadOnly,
@@ -262,8 +277,15 @@ export class ProfileService {
     );
   }
 
-  private appSummary(adapter: AppAdapter, settings: Settings): AppSummary {
-    const experimental = adapter.experimental;
+  private managedRoot(appId: string): string {
+    return pathApiFor(this.deps.system.platform).join(this.deps.paths.profilesRoot, appId);
+  }
+
+  private async appSummary(adapter: AppAdapter, doc: MetadataDocument): Promise<AppSummary> {
+    const { settings } = doc;
+    const { platform } = this.deps.system;
+    const experimental = experimentalFor(adapter, platform);
+    const managedRoot = this.managedRoot(adapter.id);
     const experimentalOn = experimental ? settings.experimental[experimental.feature] : false;
     return {
       id: adapter.id,
@@ -272,7 +294,7 @@ export class ProfileService {
       platformSupported: (adapter.supportedPlatforms as readonly string[]).includes(
         this.deps.system.platform,
       ),
-      storageKinds: effectiveStorageKinds(adapter, settings),
+      storageKinds: effectiveStorageKinds(adapter, settings, platform),
       defaultStorageKind:
         experimental && experimentalOn
           ? (experimental.storageKinds[0] ?? adapter.defaultStorageKind)
@@ -284,8 +306,8 @@ export class ProfileService {
       supportsCopyCommand: adapter.supportsCopyCommand,
       copyCommandShells: adapter.shellsFor?.(this.deps.system.platform) ?? [],
       signInBrowser:
-        browserVariableUsable(adapter, this.deps.system.platform) &&
-        this.signInBrowsersSupported() &&
+        browserVariableUsable(adapter, platform) &&
+        this.opensLinksByItself() &&
         this.signInBrowser(settings) !== null,
       desktopCompanion: (() => {
         const companion = adapter.desktopCompanion
@@ -309,6 +331,8 @@ export class ProfileService {
             mechanism: experimental.mechanism,
           }
         : null,
+      managedRoot,
+      savedFolders: await listSavedFolders(managedRoot, new Set(doc.profiles.map((p) => p.id))),
       detection: this.detection(adapter.id),
     };
   }
@@ -425,7 +449,9 @@ export class ProfileService {
     if (!(adapter.supportedPlatforms as readonly string[]).includes(system.platform)) {
       throw new AppFailure('APP_UNSUPPORTED_PLATFORM', { app: adapter.displayName });
     }
-    if (!effectiveStorageKinds(adapter, this.settings()).includes(input.storage.kind)) {
+    if (
+      !effectiveStorageKinds(adapter, this.settings(), system.platform).includes(input.storage.kind)
+    ) {
       throw new AppFailure('STORAGE_KIND_NOT_SUPPORTED', { app: adapter.displayName });
     }
 
@@ -450,12 +476,23 @@ export class ProfileService {
 
         const ids = new Set(doc.profiles.map((p) => p.id));
         let storage: Profile['storage'];
-        let id = generateProfileId(input.name, ids, this.deps.randomBytes);
+        const folderName =
+          (input.storage.kind === 'managed' ? input.storage.folderHint : undefined) ?? input.name;
+        let id = generateProfileId(folderName, ids, this.deps.randomBytes);
 
-        if (input.storage.kind === 'managed') {
+        if (input.storage.kind === 'managed' && input.storage.reuseId !== undefined) {
+          // The user chose to continue with a deleted profile's folder. Only
+          // folders offered by listSavedFolders qualify, so an ID in use, a
+          // link, or an unrelated path is refused.
+          const saved = await listSavedFolders(this.managedRoot(input.appId), ids);
+          if (!saved.includes(input.storage.reuseId))
+            throw new AppFailure('SAVED_FOLDER_NOT_AVAILABLE');
+          id = input.storage.reuseId;
+          storage = { kind: 'managed' };
+        } else if (input.storage.kind === 'managed') {
           const p = pathApiFor(system.platform);
-          // A leftover directory from a deleted profile is never reused, so a
-          // new profile can never inherit someone else's sign-in.
+          // Without that explicit choice, a deleted profile's folder is never
+          // reused, so a new profile cannot silently inherit its sign-in.
           for (
             let attempt = 0;
             (await system.files.stat(p.join(paths.profilesRoot, input.appId, id))) !== null;
@@ -468,7 +505,7 @@ export class ProfileService {
                 'could not find unused managed directory',
               );
             ids.add(id);
-            id = generateProfileId(input.name, ids, this.deps.randomBytes);
+            id = generateProfileId(folderName, ids, this.deps.randomBytes);
           }
           const dir = p.join(paths.profilesRoot, input.appId, id);
           const first = await createPrivateDirectory(dir);
@@ -508,6 +545,7 @@ export class ProfileService {
           updatedAt: timestamp,
           lastLaunch: null,
           manualCheck: null,
+          signInConfirmed: [],
         };
         newId = id;
         return { ...doc, profiles: [...doc.profiles, profile] };
@@ -603,7 +641,10 @@ export class ProfileService {
     await this.deps.store.update((doc) => {
       const profile = this.find(doc, id);
       const adapter = this.requireAdapter(profile.appId);
-      if (!adapter.experimental || profile.storage.kind === 'app-default')
+      if (
+        !experimentalFor(adapter, this.deps.system.platform) ||
+        profile.storage.kind === 'app-default'
+      )
         throw new AppFailure('VALIDATION_FAILED', { field: 'manualCheck' });
       const manualCheck = checked
         ? { at: this.now().toISOString(), appVersion: this.detection(profile.appId).version }
@@ -647,7 +688,13 @@ export class ProfileService {
     }
   }
 
+  /** Separate browser windows can be opened on every supported OS. */
   private signInBrowsersSupported(): boolean {
+    return isSupportedPlatform(this.deps.system.platform);
+  }
+
+  /** Whether applications here run a command file given in BROWSER. */
+  private opensLinksByItself(): boolean {
     const { platform } = this.deps.system;
     return platform === 'darwin' || platform === 'linux';
   }
@@ -655,6 +702,128 @@ export class ProfileService {
   private signInBrowser(settings: Settings): InstalledBrowser | null {
     if (!this.signInBrowsersSupported()) return null;
     return chooseBrowser(settings.signInBrowser, this.browsers.installed, this.browsers.defaultId);
+  }
+
+  /** The profile's own browser folder, created if needed. Its contents are never read. */
+  private async browserDirectory(profile: Profile): Promise<string> {
+    const dir = pathApiFor(this.deps.system.platform).join(
+      this.deps.paths.profilesRoot,
+      '_browser',
+      profile.id,
+    );
+    await createPrivateDirectory(dir);
+    return dir;
+  }
+
+  /** The adapter that signs in for a target: the application, or its desktop companion. */
+  private signInAdapter(adapter: AppAdapter, target: SignInTarget): AppAdapter {
+    if (target === 'app') return adapter;
+    const companion = adapter.desktopCompanion
+      ? this.deps.registry.get(adapter.desktopCompanion)
+      : undefined;
+    if (!companion) throw new AppFailure('VALIDATION_FAILED', { field: 'target' });
+    return companion;
+  }
+
+  /**
+   * Opens the profile's own browser window at the page where the user signs
+   * in to the right account. The address comes from the adapter, never from
+   * the renderer.
+   */
+  async openSignInBrowser(id: string, target: SignInTarget): Promise<{ browser: string }> {
+    const profile = this.find(this.deps.store.current(), id);
+    const adapter = this.signInAdapter(this.requireAdapter(profile.appId), target);
+    if (profile.storage.kind === 'app-default')
+      throw new AppFailure('VALIDATION_FAILED', { field: 'storage' });
+    const browser = this.signInBrowser(this.settings());
+    if (!browser) throw new AppFailure('BROWSER_NOT_AVAILABLE');
+    await this.deps.launcher.openBrowser(
+      browser,
+      await this.browserDirectory(profile),
+      adapter.accountUrl,
+    );
+    return { browser: browser.name };
+  }
+
+  private signInConfirmed(profile: Profile, target: SignInTarget): boolean {
+    return (
+      profile.storage.kind === 'app-default' ||
+      profile.signInConfirmed.includes(target) ||
+      this.confirmedSignIns.has(`${profile.id}/${target}`)
+    );
+  }
+
+  /**
+   * Everything the user has to know before this profile's first sign-in, so
+   * it does not end up with, or replace, another profile's account.
+   */
+  private async signInStep(
+    profile: Profile,
+    adapter: AppAdapter,
+    target: SignInTarget,
+    plan: LaunchPlan,
+  ): Promise<SignInStep> {
+    const settings = this.settings();
+    const signsIn = this.signInAdapter(adapter, target);
+    const browser = this.signInBrowser(settings);
+    const mustClose =
+      signsIn.signInReachesAnyInstance && plan.type === 'desktop'
+        ? (await this.deps.tracker.markedInstances(plan.target)).filter(
+            (instance) => instance.profileId !== profile.id,
+          )
+        : [];
+    return {
+      target,
+      appName: signsIn.displayName,
+      site: new URL(signsIn.accountUrl).hostname,
+      browser: browser?.name ?? null,
+      browserUnavailable: browser ? null : settings.signInBrowser === 'off' ? 'off' : 'not-found',
+      defaultBrowserSupported: this.browsers.defaultId !== null,
+      automatic: plan.type === 'cli' && plan.env.set.BROWSER !== undefined && browser !== null,
+      otherProfiles: this.deps.store
+        .current()
+        .profiles.filter((p) => p.appId === profile.appId && p.id !== profile.id)
+        .map((p) => p.name),
+      mustClose,
+      linkReachesAnyInstance: signsIn.signInReachesAnyInstance === true,
+    };
+  }
+
+  /**
+   * Applies the user's confirmation. Returns false when an instance that could
+   * receive the sign-in is running but was not on the list the user agreed
+   * to close; the step is then shown again.
+   */
+  private async confirmSignIn(
+    profile: Profile,
+    step: SignInStep,
+    decision: SignInDecision,
+  ): Promise<{ confirmed: boolean; closedProfileIds: string[] }> {
+    const agreed = new Set(decision.closeLaunchIds);
+    if (step.mustClose.some((instance) => !agreed.has(instance.launchId)))
+      return { confirmed: false, closedProfileIds: [] };
+    const closedProfileIds = await this.closeInstances(profile, step.mustClose);
+    this.confirmedSignIns.add(`${profile.id}/${step.target}`);
+    if (!this.deps.store.isReadOnly) {
+      await this.deps.store
+        .update((doc) => ({
+          ...doc,
+          profiles: doc.profiles.map((p) =>
+            p.id === profile.id && !p.signInConfirmed.includes(step.target)
+              ? { ...p, signInConfirmed: [...p.signInConfirmed, step.target] }
+              : p,
+          ),
+        }))
+        .catch((error: unknown) =>
+          this.deps.logger.warn('profile.record-sign-in-step-failed', { id: profile.id, error }),
+        );
+    }
+    this.deps.logger.info('sign-in.step-confirmed', {
+      id: profile.id,
+      target: step.target,
+      separateBrowser: step.browser !== null,
+    });
+    return { confirmed: true, closedProfileIds };
   }
 
   /**
@@ -670,7 +839,8 @@ export class ProfileService {
     plan: LaunchPlan,
   ): Promise<LaunchPlan> {
     const { platform } = this.deps.system;
-    if (plan.type !== 'cli' || !browserVariableUsable(adapter, platform)) return plan;
+    if (plan.type !== 'cli' || !this.opensLinksByItself()) return plan;
+    if (!browserVariableUsable(adapter, platform)) return plan;
     if (profile.storage.kind === 'app-default') return plan;
     const browser = this.signInBrowser(this.settings());
     if (!browser) return plan;
@@ -680,8 +850,7 @@ export class ProfileService {
       this.deps.logger.warn('launch.sign-in-browser-skipped', { reason: 'opener-path' });
       return plan;
     }
-    const browserDir = p.join(this.deps.paths.profilesRoot, '_browser', profile.id);
-    await createPrivateDirectory(browserDir);
+    const browserDir = await this.browserDirectory(profile);
     await fs.mkdir(this.deps.paths.launchersDir, { recursive: true, mode: 0o700 });
     await writeFileAtomic(
       opener,
@@ -766,7 +935,7 @@ export class ProfileService {
    */
   private async closeForSwitch(profile: Profile, launchIds: readonly string[]): Promise<string[]> {
     const doc = this.deps.store.current();
-    const targets: Array<{ profileId: string; pid: number }> = [];
+    const targets: SwitchCandidate[] = [];
     for (const launchId of new Set(launchIds)) {
       const tracked = await this.deps.tracker.status(launchId);
       if (!tracked || tracked.status.state !== 'running' || tracked.status.pid === null) continue;
@@ -774,8 +943,18 @@ export class ProfileService {
       if (!owner || owner.appId !== profile.appId || owner.id === profile.id) {
         throw new AppFailure('VALIDATION_FAILED', { field: 'switch' });
       }
-      targets.push({ profileId: owner.id, pid: tracked.status.pid });
+      targets.push({ profileId: owner.id, launchId, pid: tracked.status.pid });
     }
+    return this.closeInstances(profile, targets);
+  }
+
+  /** Asks already identified instances to quit and waits; fails if any stays open. */
+  private async closeInstances(
+    profile: Profile,
+    targets: readonly SwitchCandidate[],
+  ): Promise<string[]> {
+    if (targets.length === 0) return [];
+    const doc = this.deps.store.current();
     const outcomes = await Promise.all(
       targets.map(async (target) => ({
         ...target,
@@ -808,6 +987,10 @@ export class ProfileService {
    * `confirm-switch` with those instances and asks the user. Only with
    * `switch: { action: 'close', launchIds }` are exactly those instances
    * asked to quit (see closeForSwitch) before the launch.
+   *
+   * A profile with its own folder is not started until the user has confirmed
+   * the step before its first sign-in: without `signIn`, the caller receives
+   * `confirm-sign-in`.
    */
   async launch(id: string, request: LaunchRequest = {}): Promise<LaunchOutcome> {
     const { profile, adapter, dataDirectory, detection } = await this.prepare(id);
@@ -827,8 +1010,24 @@ export class ProfileService {
           );
 
     let closedProfileIds: string[] = [];
+    const target = request.target ?? 'app';
+    if (!this.signInConfirmed(profile, target)) {
+      // Enforced here, not only in the UI: a profile that has not been through
+      // the step is never started.
+      const step = await this.signInStep(profile, adapter, target, plan);
+      if (!request.signIn) return { kind: 'confirm-sign-in', step };
+      const result = await this.confirmSignIn(profile, step, request.signIn);
+      if (!result.confirmed) return { kind: 'confirm-sign-in', step };
+      closedProfileIds = result.closedProfileIds;
+    }
+    if (request.prepareOnly) return { kind: 'ready' };
     if (request.switch?.action === 'close') {
-      closedProfileIds = await this.closeForSwitch(profile, request.switch.launchIds);
+      closedProfileIds = [
+        ...new Set([
+          ...closedProfileIds,
+          ...(await this.closeForSwitch(profile, request.switch.launchIds)),
+        ]),
+      ];
     } else if (!request.switch && launchModeFor(this.settings(), profile.appId) === 'switch') {
       const candidates = await this.switchCandidates(profile);
       if (candidates.running.length > 0) return { kind: 'confirm-switch', ...candidates };
@@ -897,7 +1096,46 @@ export class ProfileService {
       loggedIn: report.loggedIn,
       version: report.appVersion,
     });
-    return report;
+    const email = report.account.email?.toLowerCase();
+    return email
+      ? { ...report, sameAccountProfileIds: await this.sameAccount(profile, adapter, email) }
+      : report;
+  }
+
+  /**
+   * Other profiles of the application that report the same account now. The
+   * comparison happens in memory; addresses are not logged or stored.
+   */
+  private async sameAccount(
+    profile: Profile,
+    adapter: AppAdapter,
+    email: string,
+  ): Promise<string[]> {
+    const others = this.deps.store
+      .current()
+      .profiles.filter((p) => p.appId === profile.appId && p.id !== profile.id)
+      .slice(0, 12);
+    const check = async (other: Profile): Promise<string | null> => {
+      try {
+        const { dataDirectory, report } = await this.evaluate(other);
+        if (!report.launch.available || !adapter.verify) return null;
+        const result = await adapter.verify({
+          profile: other,
+          dataDirectory,
+          detection: this.detection(other.appId),
+          system: this.deps.system,
+          experimental: this.settings().experimental,
+        });
+        return result.loggedIn && result.account.email?.toLowerCase() === email ? other.id : null;
+      } catch {
+        return null;
+      }
+    };
+    // A few at a time: each check starts the application once.
+    const matches: Array<string | null> = [];
+    for (let i = 0; i < others.length; i += 3)
+      matches.push(...(await Promise.all(others.slice(i, i + 3).map(check))));
+    return matches.filter((id): id is string => id !== null);
   }
 
   async copyCommand(id: string, shell: CommandShell): Promise<string> {

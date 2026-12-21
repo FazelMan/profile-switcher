@@ -8,6 +8,7 @@ import {
   nameKey,
   PROFILE_COLORS,
   profileNameSchema,
+  slugify,
   type ProfileColor,
   type StorageKind,
 } from '@shared/domain/profile';
@@ -42,6 +43,7 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
     apps.find((a) => a.platformSupported && a.isolationDocumented)?.id ??
     apps.find((a) => a.platformSupported)?.id ??
     '';
+  const separator = snapshot?.environment.platform === 'win32' ? '\\' : '/';
   const usedColors = new Set(profiles.map((p) => p.color));
 
   const [name, setName] = useState(editing?.name ?? '');
@@ -56,6 +58,8 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
   );
   const [customPath, setCustomPath] = useState<DirectoryChoice | null>(null);
   const [allowNonEmpty, setAllowNonEmpty] = useState(false);
+  /** Folder of a deleted profile to continue with; empty for a new folder. */
+  const [reuseId, setReuseId] = useState('');
   const [workingDirectory, setWorkingDirectory] = useState<string | null>(
     editing?.launch.workingDirectory ?? null,
   );
@@ -70,6 +74,7 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
     setAppId(id);
     const next = apps.find((a) => a.id === id);
     if (next && !next.storageKinds.includes(storageKind)) setStorageKind(next.defaultStorageKind);
+    setReuseId('');
     setServerError(null);
   };
 
@@ -145,7 +150,7 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
         ? { kind: 'custom' as const, path: customPath.path, allowNonEmpty }
         : storageKind === 'app-default'
           ? { kind: 'app-default' as const }
-          : { kind: 'managed' as const };
+          : { kind: 'managed' as const, ...(reuseId ? { reuseId } : {}) };
     const result = await call(
       () => api.createProfile({ name, appId, color, description, storage, launch }),
       {
@@ -329,11 +334,34 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
                   </span>
                 </label>
               ))}
+              {storageKind === 'managed' && app && (
+                <div className="nested" data-testid="managed-folder">
+                  {app.savedFolders.length > 0 && (
+                    <label className="inline-field">
+                      <span>{ui.form.savedFolder}</span>
+                      <select value={reuseId} onChange={(event) => setReuseId(event.target.value)}>
+                        <option value="">{ui.form.newFolder}</option>
+                        {app.savedFolders.map((id) => (
+                          <option key={id} value={id}>
+                            {id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <span className="path">
+                    {`${app.managedRoot}${separator}${reuseId || `${slugify(name)}-…`}`}
+                  </span>
+                  <p className="field-help">
+                    {reuseId ? ui.form.savedFolderHelp : ui.form.newFolderHelp}
+                  </p>
+                </div>
+              )}
               {app?.experimental?.enabled &&
                 app.experimental.storageKinds.includes(storageKind) && (
                   <div className="callout tone-warn" data-testid="experimental-storage-warning">
                     <TriangleAlert className="icon" aria-hidden="true" />
-                    <p>{ui.form.experimentalStorage}</p>
+                    <p>{format(ui.form.experimentalStorage, { app: app.displayName })}</p>
                   </div>
                 )}
               {storageKind === 'custom' && (

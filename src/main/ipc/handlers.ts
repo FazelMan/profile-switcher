@@ -64,7 +64,8 @@ export function createIpcHandlers({
     },
     'profiles:launch': async (id, request): Promise<LaunchResult> => {
       const outcome = await service.launch(id, request);
-      if (outcome.kind === 'confirm-switch') return outcome;
+      if (outcome.kind === 'ready') return { kind: 'ready', snapshot: await service.snapshot() };
+      if (outcome.kind !== 'launched') return outcome;
       return { kind: 'launched', snapshot: await service.snapshot(), report: outcome.report };
     },
     'profiles:set-manual-check': async (id, checked) => {
@@ -73,6 +74,7 @@ export function createIpcHandlers({
     },
     'profiles:verify': (id) => service.verify(id),
     'profiles:open-directory': async (id) => openDirectory(await service.directoryToOpen(id)),
+    'profiles:open-sign-in-browser': (id, target) => service.openSignInBrowser(id, target),
     'profiles:copy-command': async (id, shell) => {
       const command = await service.copyCommand(id, shell);
       desktop.writeClipboard(command);

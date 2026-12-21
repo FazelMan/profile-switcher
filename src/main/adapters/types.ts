@@ -74,6 +74,8 @@ export interface LaunchPlanInput {
  */
 export interface ExperimentalIsolation {
   feature: ExperimentalFeature;
+  /** Platforms where the feature is offered, when fewer than the application's. */
+  platforms?: readonly SupportedPlatform[];
   storageKinds: readonly StorageKind[];
   mechanism: Message;
 }
@@ -86,6 +88,18 @@ export interface BrowserVariableSupport {
    * crate), so it is set only when the opener's path has neither.
    */
   splitsValue: boolean;
+}
+
+/** The adapter's experimental isolation, where it is offered at all. */
+export function experimentalFor(
+  adapter: Pick<AppAdapter, 'experimental'>,
+  platform: NodeJS.Platform,
+): ExperimentalIsolation | undefined {
+  const { experimental } = adapter;
+  if (!experimental?.platforms) return experimental;
+  return (experimental.platforms as readonly string[]).includes(platform)
+    ? experimental
+    : undefined;
 }
 
 /** Whether BROWSER may point at `opener` for this adapter on `platform`. */
@@ -132,6 +146,14 @@ export interface AppAdapter {
    * browsers are offered, or the details where support is narrower.
    */
   readonly honorsBrowserVariable?: boolean | BrowserVariableSupport;
+  /** Page where the user signs in to the account this application uses. */
+  readonly accountUrl: string;
+  /**
+   * The sign-in returns through a link handled by the OS, which reaches only
+   * one running instance, possibly another profile's. Other instances must
+   * be closed before a profile signs in.
+   */
+  readonly signInReachesAnyInstance?: boolean;
   /** Adapter ID of a desktop app that can be opened with this profile's account. */
   readonly desktopCompanion?: string;
 

@@ -1,7 +1,7 @@
 import { quotePosix } from './launch/quoting';
 import { isCleanAbsolutePath, pathApiFor } from './platform';
 import type { SystemContext } from './system';
-import { findExecutable } from './adapters/detection';
+import { findExecutable, systemEnv } from './adapters/detection';
 
 /**
  * Separate browser profiles for signing in.
@@ -18,10 +18,15 @@ import { findExecutable } from './adapters/detection';
  * application opens — including its sign-in page — open in that profile's own
  * browser window. Profile Switcher never reads the browser folder.
  *
+ * Applications that ignore BROWSER (and every application on Windows, where
+ * a command file in BROWSER is not run) open their page in the default
+ * browser. For those, Profile Switcher opens the profile's own browser window
+ * itself before the first sign-in, and the user signs in there.
+ *
  * Supported: Chromium-based browsers (`--user-data-dir`, a documented
- * Chromium switch) and Firefox (`-profile <dir>`) on macOS and
+ * Chromium switch) and Firefox (`-profile <dir>`) on macOS, Windows, and
  * Linux. Safari cannot be started with a separate profile from the command
- * line; Windows applications do not run a command file given in BROWSER.
+ * line.
  */
 
 export type BrowserFamily = 'chromium' | 'firefox';
@@ -38,6 +43,10 @@ export interface BrowserCandidate {
   linuxExecutables: string[];
   /** Linux .desktop file names. */
   linuxDesktop: string[];
+  /** Windows executable, relative to Program Files or the local application data folder. */
+  windowsPath: string[];
+  /** Start of the Windows ProgId registered for https links. */
+  windowsProgId: string;
 }
 
 export const BROWSERS: readonly BrowserCandidate[] = [
@@ -49,6 +58,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Google Chrome.app',
     linuxExecutables: ['google-chrome-stable', 'google-chrome'],
     linuxDesktop: ['google-chrome.desktop'],
+    windowsPath: ['Google', 'Chrome', 'Application', 'chrome.exe'],
+    windowsProgId: 'ChromeHTML',
   },
   {
     id: 'edge',
@@ -58,6 +69,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Microsoft Edge.app',
     linuxExecutables: ['microsoft-edge-stable', 'microsoft-edge'],
     linuxDesktop: ['microsoft-edge.desktop'],
+    windowsPath: ['Microsoft', 'Edge', 'Application', 'msedge.exe'],
+    windowsProgId: 'MSEdgeHTM',
   },
   {
     id: 'brave',
@@ -67,6 +80,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Brave Browser.app',
     linuxExecutables: ['brave-browser', 'brave'],
     linuxDesktop: ['brave-browser.desktop'],
+    windowsPath: ['BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'],
+    windowsProgId: 'BraveHTML',
   },
   {
     id: 'chromium',
@@ -76,6 +91,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Chromium.app',
     linuxExecutables: ['chromium', 'chromium-browser'],
     linuxDesktop: ['chromium.desktop', 'chromium-browser.desktop'],
+    windowsPath: ['Chromium', 'Application', 'chrome.exe'],
+    windowsProgId: 'ChromiumHTM',
   },
   {
     id: 'vivaldi',
@@ -85,6 +102,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Vivaldi.app',
     linuxExecutables: ['vivaldi-stable', 'vivaldi'],
     linuxDesktop: ['vivaldi-stable.desktop'],
+    windowsPath: ['Vivaldi', 'Application', 'vivaldi.exe'],
+    windowsProgId: 'VivaldiHTM',
   },
   {
     id: 'firefox',
@@ -94,6 +113,8 @@ export const BROWSERS: readonly BrowserCandidate[] = [
     macApp: 'Firefox.app',
     linuxExecutables: ['firefox'],
     linuxDesktop: ['firefox.desktop', 'firefox-esr.desktop'],
+    windowsPath: ['Mozilla Firefox', 'firefox.exe'],
+    windowsProgId: 'FirefoxURL',
   },
 ];
 
@@ -103,7 +124,7 @@ export interface InstalledBrowser {
   id: string;
   name: string;
   family: BrowserFamily;
-  /** App bundle (macOS) or executable (Linux). */
+  /** App bundle (macOS) or executable (Windows, Linux). */
   path: string;
 }
 
@@ -136,8 +157,36 @@ export async function detectBrowsers(system: SystemContext): Promise<InstalledBr
         }
       }
     }
+  } else if (system.platform === 'win32') {
+    const p = pathApiFor('win32');
+    const roots = [
+      systemEnv(system, 'ProgramFiles') ?? 'C:\\Program Files',
+      systemEnv(system, 'ProgramFiles(x86)') ?? 'C:\\Program Files (x86)',
+      systemEnv(system, 'LOCALAPPDATA') ?? p.join(system.homeDir, 'AppData', 'Local'),
+    ].filter((root) => isCleanAbsolutePath(root, 'win32'));
+    for (const browser of BROWSERS) {
+      for (const root of roots) {
+        const candidate = p.join(root, ...browser.windowsPath);
+        if ((await system.files.stat(candidate))?.isFile) {
+          found.push({
+            id: browser.id,
+            name: browser.name,
+            family: browser.family,
+            path: candidate,
+          });
+          break;
+        }
+      }
+    }
   }
   return found;
+}
+
+/** Reads the ProgId from `reg query … /v ProgId` output and matches it to a supported browser. */
+export function parseWindowsDefaultBrowser(output: string): string | null {
+  const progId = /^\s*ProgId\s+REG_SZ\s+(\S+)\s*$/im.exec(output)?.[1]?.toLowerCase();
+  if (!progId) return null;
+  return BROWSERS.find((b) => progId.startsWith(b.windowsProgId.toLowerCase()))?.id ?? null;
 }
 
 /** Reads the https handler bundle ID from macOS LaunchServices (`plutil` JSON). */
@@ -184,6 +233,22 @@ export async function defaultBrowserId(system: SystemContext): Promise<string | 
     const desktop = result.stdout.trim();
     return BROWSERS.find((b) => b.linuxDesktop.includes(desktop))?.id ?? null;
   }
+  if (system.platform === 'win32') {
+    const p = pathApiFor('win32');
+    const root = systemEnv(system, 'SystemRoot') ?? 'C:\\Windows';
+    if (!isCleanAbsolutePath(root, 'win32')) return null;
+    const result = await system.runner.run(
+      p.join(root, 'System32', 'reg.exe'),
+      [
+        'query',
+        'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice',
+        '/v',
+        'ProgId',
+      ],
+      { env: { SystemRoot: root }, timeoutMs: 5000, maxOutputBytes: 4096 },
+    );
+    return result.exitCode === 0 ? parseWindowsDefaultBrowser(result.stdout) : null;
+  }
   return null;
 }
 
@@ -202,6 +267,20 @@ export function chooseBrowser(
   return installed.find((b) => b.id === defaultId) ?? installed[0] ?? null;
 }
 
+/** Arguments that make `browser` use only the given profile folder. */
+export function browserProfileArguments(
+  browser: InstalledBrowser,
+  profileDir: string,
+  platform: NodeJS.Platform,
+): string[] {
+  if (!isCleanAbsolutePath(profileDir, platform) || !isCleanAbsolutePath(browser.path, platform)) {
+    throw new Error('browser profile paths must be absolute');
+  }
+  return browser.family === 'chromium'
+    ? [`--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check']
+    : ['-profile', profileDir];
+}
+
 /**
  * A POSIX shell script that opens its first argument in `browser` with the
  * given profile folder. Every value is single-quoted; the URL arrives as "$1"
@@ -212,13 +291,7 @@ export function buildBrowserOpener(
   profileDir: string,
   platform: NodeJS.Platform,
 ): string {
-  if (!isCleanAbsolutePath(profileDir, platform) || !isCleanAbsolutePath(browser.path, platform)) {
-    throw new Error('browser opener paths must be absolute');
-  }
-  const profileArgs =
-    browser.family === 'chromium'
-      ? [`--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check']
-      : ['-profile', profileDir];
+  const profileArgs = browserProfileArguments(browser, profileDir, platform);
   const command =
     platform === 'darwin'
       ? ['/usr/bin/open', '-na', browser.path, '--args', ...profileArgs]

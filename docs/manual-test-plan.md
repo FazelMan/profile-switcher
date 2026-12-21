@@ -149,6 +149,17 @@ Use two Cursor accounts.
 | 3e.5 | Quit both, open each again.                                                            | Each is still signed in to its own account. Details shows each as **Running**.      |
 | 3e.6 | Switch mode: Settings → Running several profiles → Cursor → **Switch**; open Personal. | The dialog lists Work; **Close and open** quits Work normally, then opens Personal. |
 
+## 3f. First sign-in with a separate browser (every OS, two accounts)
+
+| #    | Step                                                                                                                         | Expected result                                                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 3f.1 | In your normal default browser, be signed in to claude.ai with the Personal account. Create Personal and Work (Claude Code). | —                                                                                                                                        |
+| 3f.2 | Launch Personal; open its window from the dialog, sign in with Personal, continue, `/login`.                                 | Continue is disabled until the window was opened. macOS/Linux: the sign-in page opens in that window. Windows: copy the address into it. |
+| 3f.3 | Launch Work the same way with the Work account.                                                                              | A second, separate window. Personal stays signed in.                                                                                     |
+| 3f.4 | Details → **Verify** for both.                                                                                               | Two different accounts, no same-account warning.                                                                                         |
+| 3f.5 | With Claude Desktop installed: **Desktop** for Personal, sign in; then **Desktop** for Work.                                 | The dialog lists Personal's Claude Desktop and closes it first. Work signs in as Work; reopening Personal still shows Personal.          |
+| 3f.6 | macOS with only Safari (or Settings → Sign-in browser → Off): launch a new profile.                                          | A warning names the other profile; Continue needs the checkbox. After installing Chrome, **Check again** offers its window.              |
+
 ## 3b. Persian interface
 
 | #    | Step                                                                             | Expected result                                                                                    |

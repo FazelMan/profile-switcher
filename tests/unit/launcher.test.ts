@@ -407,3 +407,70 @@ describe('Launcher for experimental Claude Desktop profiles', () => {
     ).rejects.toMatchObject({ appError: { code: 'INTERNAL_ERROR' } });
   });
 });
+
+describe("Launcher.openBrowser: a profile's own browser window", () => {
+  const url = 'https://claude.ai/';
+
+  it('macOS: a separate Chrome instance through open, with only that profile folder', async () => {
+    const runner = fakeRunner(() => ({ exitCode: 0 }));
+    const system = fakeSystem({ platform: 'darwin', homeDir: '/Users/t', runner });
+    await new Launcher(system, '/l', nullLogger).openBrowser(
+      {
+        id: 'chrome',
+        name: 'Google Chrome',
+        family: 'chromium',
+        path: '/Applications/Google Chrome.app',
+      },
+      '/Users/t/Library/Application Support/Profile Switcher/profiles/_browser/work-abc234',
+      url,
+    );
+    expect(runner.calls.map((call) => [call.file, call.args])).toEqual([
+      [
+        '/usr/bin/open',
+        [
+          '-n',
+          '-a',
+          '/Applications/Google Chrome.app',
+          '--args',
+          '--user-data-dir=/Users/t/Library/Application Support/Profile Switcher/profiles/_browser/work-abc234',
+          '--no-first-run',
+          '--no-default-browser-check',
+          url,
+        ],
+      ],
+    ]);
+  });
+
+  it('Windows and Linux: starts the browser directly, without a shell', async () => {
+    const spawner = fakeSpawner();
+    const windows = fakeSystem({ platform: 'win32', homeDir: 'C:\\Users\\t', env: {}, spawner });
+    const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+    await new Launcher(windows, 'C:\\l', nullLogger).openBrowser(
+      { id: 'edge', name: 'Microsoft Edge', family: 'chromium', path: edge },
+      'C:\\data\\_browser\\work-abc234',
+      url,
+    );
+    const linux = fakeSystem({
+      spawner,
+      env: { PATH: '/usr/bin', APPIMAGE: '/opt/ps.AppImage', CHROME_DESKTOP: 'ps.desktop' },
+    });
+    await new Launcher(linux, '/l', nullLogger).openBrowser(
+      { id: 'firefox', name: 'Firefox', family: 'firefox', path: '/usr/bin/firefox' },
+      '/data/_browser/work-abc234',
+      url,
+    );
+    expect(spawner.calls.map((call) => [call.file, call.args])).toEqual([
+      [
+        edge,
+        [
+          '--user-data-dir=C:\\data\\_browser\\work-abc234',
+          '--no-first-run',
+          '--no-default-browser-check',
+          url,
+        ],
+      ],
+      ['/usr/bin/firefox', ['-profile', '/data/_browser/work-abc234', url]],
+    ]);
+    expect(spawner.calls[1]?.env).toEqual({ PATH: '/usr/bin' });
+  });
+});

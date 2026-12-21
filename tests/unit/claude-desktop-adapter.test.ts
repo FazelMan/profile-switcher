@@ -4,7 +4,7 @@ import { ClaudeDesktopAdapter } from '../../src/main/adapters/claude-desktop';
 import { createDefaultRegistry } from '../../src/main/adapters/registry';
 import { fakeFiles, fakeSystem } from '../helpers/fake-system';
 
-const NO_EXPERIMENTS = { claudeDesktopIsolation: false };
+const NO_EXPERIMENTS = { claudeDesktopIsolation: false, cursorAgentIsolation: false };
 
 const adapter = new ClaudeDesktopAdapter();
 
@@ -20,6 +20,7 @@ const profile: Profile = {
   updatedAt: '2026-01-01T00:00:00.000Z',
   lastLaunch: null,
   manualCheck: null,
+  signInConfirmed: [],
 };
 
 describe('ClaudeDesktopAdapter', () => {
@@ -127,6 +128,14 @@ describe('adapter registry', () => {
       createDefaultRegistry()
         .list()
         .map((a) => a.id),
-    ).toEqual(['claude-code', 'claude-desktop', 'codex-cli', 'gemini-cli', 'grok-build', 'cursor']);
+    ).toEqual([
+      'claude-code',
+      'claude-desktop',
+      'codex-cli',
+      'gemini-cli',
+      'grok-build',
+      'cursor',
+      'cursor-agent',
+    ]);
   });
 });

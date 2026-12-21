@@ -5,6 +5,7 @@ import type { TerminalId } from '@shared/domain/settings';
 import type { LaunchReport } from '@shared/ipc';
 import type { CliLaunchPlan, DesktopLaunchPlan, LaunchPlan } from '../adapters/types';
 import { windowsComspec } from '../adapters/detection';
+import { browserProfileArguments, type InstalledBrowser } from '../browsers';
 import type { Logger } from '../diagnostics/logger';
 import { pathApiFor } from '../platform';
 import { writeFileAtomic } from '../storage/atomic-write';
@@ -301,11 +302,7 @@ export class Launcher {
       // marker, the profile's main process is found by its final argument:
       // an AppImage runtime or a single-instance hand-off may exit or differ
       // from the started process.
-      const env = applyEnvChanges(
-        this.system.env,
-        { set: {}, unset: [...LINUX_HOST_VARIABLES], prependPath: [] },
-        platform,
-      );
+      const env = this.desktopEnvironment();
       const { pid } = await this.system.spawner.spawnDetached(plan.target, plan.args, {
         env,
         cwd: this.system.homeDir,
@@ -320,6 +317,44 @@ export class Launcher {
       });
     }
     throw new AppFailure('APP_UNSUPPORTED_PLATFORM');
+  }
+
+  /** The environment for a desktop application: ours, without what describes our own process. */
+  private desktopEnvironment(): Record<string, string> {
+    return applyEnvChanges(
+      this.system.env,
+      {
+        set: {},
+        unset: this.system.platform === 'linux' ? [...LINUX_HOST_VARIABLES] : [],
+        prependPath: [],
+      },
+      this.system.platform,
+    );
+  }
+
+  /** Opens `url` in a browser window that uses only the given profile folder. */
+  async openBrowser(browser: InstalledBrowser, profileDir: string, url: string): Promise<void> {
+    const args = [...browserProfileArguments(browser, profileDir, this.system.platform), url];
+    if ([browser.path, ...args].some((value) => UNSAFE_ARG.test(value)))
+      throw new AppFailure('EXECUTABLE_INVALID');
+    if (this.system.platform === 'darwin') {
+      await this.runOpen(['-n', '-a', browser.path, '--args', ...args]);
+    } else {
+      try {
+        await this.system.spawner.spawnDetached(browser.path, args, {
+          env: this.desktopEnvironment(),
+          cwd: this.system.homeDir,
+        });
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        throw new AppFailure(
+          'LAUNCH_FAILED',
+          undefined,
+          `browser spawn failed: ${typeof code === 'string' ? code : 'unknown'}`,
+        );
+      }
+    }
+    this.logger.info('browser.opened', { browser: browser.id });
   }
 
   private async findPosixEnv(): Promise<string> {

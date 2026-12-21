@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { nameKey, profileIdSchema, profileSchema } from '@shared/domain/profile';
 import { DEFAULT_SETTINGS, settingsSchema, type Settings } from '@shared/domain/settings';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const metadataDocumentSchema = z
   .object({
@@ -113,6 +113,30 @@ export const MIGRATIONS: MigrationTable = {
   2: (document) => {
     const settings = asRecord(document.settings);
     return settings ? { ...document, settings: { signInBrowser: 'auto', ...settings } } : document;
+  },
+  /**
+   * 3 → 4 (Profile Switcher 0.4.0): experimental Cursor agent sign-ins (off),
+   * and the separate-browser step before a profile's first sign-in. Existing
+   * profiles start unconfirmed, so each shows the step once: some were signed
+   * in from a shared browser and hold the wrong account.
+   */
+  3: (document) => {
+    const settings = asRecord(document.settings);
+    const experimental = asRecord(settings?.experimental);
+    const profiles = Array.isArray(document.profiles)
+      ? document.profiles.map((entry: unknown) => {
+          const profile = asRecord(entry);
+          return profile ? { signInConfirmed: [], ...profile } : entry;
+        })
+      : document.profiles;
+    return {
+      ...document,
+      settings:
+        settings && experimental
+          ? { ...settings, experimental: { cursorAgentIsolation: false, ...experimental } }
+          : document.settings,
+      profiles,
+    };
   },
 };
 

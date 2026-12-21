@@ -66,6 +66,8 @@ export class ClaudeDesktopAdapter implements AppAdapter {
   readonly supportsWorkingDirectory = false;
   readonly supportsVerification = false;
   readonly supportsCopyCommand = false;
+  readonly accountUrl = 'https://claude.ai/';
+  readonly signInReachesAnyInstance = true;
   readonly experimental: ExperimentalIsolation = {
     feature: 'claudeDesktopIsolation',
     storageKinds: ['managed', 'custom'],

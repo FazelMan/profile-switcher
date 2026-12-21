@@ -3,6 +3,7 @@ import { COMMAND_SHELLS } from '@shared/domain/compatibility';
 import {
   createProfileInputSchema,
   profileIdSchema,
+  SIGN_IN_TARGETS,
   updateProfileInputSchema,
 } from '@shared/domain/profile';
 import { settingsPatchSchema } from '@shared/domain/settings';
@@ -26,7 +27,12 @@ export const launchRequestSchema = z
           .strict(),
       ])
       .optional(),
-    target: z.enum(['app', 'desktop']).optional(),
+    signIn: z
+      .object({ closeLaunchIds: z.array(z.string().regex(LAUNCH_ID_PATTERN)).max(64) })
+      .strict()
+      .optional(),
+    prepareOnly: z.boolean().optional(),
+    target: z.enum(SIGN_IN_TARGETS).optional(),
   })
   .strict();
 
@@ -52,6 +58,7 @@ export const IPC_ARG_SCHEMAS = {
   [IPC_CHANNELS.openLogsDirectory]: none,
   [IPC_CHANNELS.openLink]: z.tuple([z.enum(LINK_IDS as [string, ...string[]])]),
   [IPC_CHANNELS.getRuntime]: none,
+  [IPC_CHANNELS.openSignInBrowser]: z.tuple([profileIdSchema, z.enum(SIGN_IN_TARGETS)]),
   [IPC_CHANNELS.setManualCheck]: z.tuple([profileIdSchema, z.boolean()]),
 } as const satisfies Record<IpcChannel, z.ZodType>;
 

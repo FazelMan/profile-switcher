@@ -55,6 +55,7 @@ export class CursorAdapter implements AppAdapter {
   readonly supportsWorkingDirectory = true;
   readonly supportsVerification = false;
   readonly supportsCopyCommand = false;
+  readonly accountUrl = 'https://cursor.com/dashboard';
 
   reservedDirectories(system: SystemContext): string[] {
     const p = pathApiFor(system.platform);

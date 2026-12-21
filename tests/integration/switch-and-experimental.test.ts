@@ -14,7 +14,13 @@ import { MetadataStore } from '../../src/main/storage/metadata-store';
 import { nodeFileProbe, type FileProbe, type SystemContext } from '../../src/main/system';
 import { createProfileInputSchema, type CreateProfileInput } from '../../src/shared/domain/profile';
 import type { LaunchReport } from '../../src/shared/ipc';
-import { fakeProcesses, fakeRunner, nullLogger, realFsSystem } from '../helpers/fake-system';
+import {
+  fakeProcesses,
+  fakeRunner,
+  nullLogger,
+  SIGN_IN_CONFIRMED,
+  realFsSystem,
+} from '../helpers/fake-system';
 
 /**
  * Switch mode and experimental Claude Desktop profiles, through the real
@@ -129,7 +135,7 @@ function input(overrides: Partial<CreateProfileInput> = {}) {
 }
 
 async function launched(svc: ProfileService, id: string, request = {}) {
-  const outcome = await svc.launch(id, request);
+  const outcome = await svc.launch(id, { ...SIGN_IN_CONFIRMED, ...request });
   if (outcome.kind !== 'launched') throw new Error(`expected a launch, got ${outcome.kind}`);
   return outcome.report;
 }
@@ -155,7 +161,7 @@ describe('launch modes', () => {
     const work = await svc.create(input({ name: 'Work' }));
     const first = await launched(svc, personal);
 
-    const outcome = await svc.launch(work);
+    const outcome = await svc.launch(work, SIGN_IN_CONFIRMED);
     expect(outcome).toEqual({
       kind: 'confirm-switch',
       running: [{ profileId: personal, launchId: first.launchId, pid: 1000 }],
@@ -200,7 +206,10 @@ describe('launch modes', () => {
     // The target profile's own instance cannot be passed in as something to close.
     const w = (await svc.runtime())[work]![0]!;
     await expect(
-      svc.launch(work, { switch: { action: 'close', launchIds: [w.launchId] } }),
+      svc.launch(work, {
+        ...SIGN_IN_CONFIRMED,
+        switch: { action: 'close', launchIds: [w.launchId] },
+      }),
     ).rejects.toMatchObject({ appError: { code: 'VALIDATION_FAILED' } });
     expect(quitRequests).toEqual([1000]);
   });
@@ -213,7 +222,10 @@ describe('launch modes', () => {
     const first = await launched(svc, personal);
     ignoreQuit.add(1000);
     await expect(
-      svc.launch(work, { switch: { action: 'close', launchIds: [first.launchId] } }),
+      svc.launch(work, {
+        ...SIGN_IN_CONFIRMED,
+        switch: { action: 'close', launchIds: [first.launchId] },
+      }),
     ).rejects.toMatchObject({
       appError: { code: 'SWITCH_CLOSE_FAILED', params: { names: 'Personal' } },
     });
@@ -285,7 +297,9 @@ describe.skipIf(isWindows)('experimental Claude Desktop profiles (macOS rules)',
       appError: { code: 'STORAGE_KIND_NOT_SUPPORTED' },
     });
 
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: true } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
+    });
     snapshot = await svc.snapshot();
     expect(desktop().storageKinds).toEqual(['app-default', 'managed', 'custom']);
     expect(desktop().defaultStorageKind).toBe('managed');
@@ -298,9 +312,15 @@ describe.skipIf(isWindows)('experimental Claude Desktop profiles (macOS rules)',
   it('runs two Claude Desktop profiles side by side, each with its own folder argument', async () => {
     const app = withClaudeApp('0.14.10');
     const { svc, plans } = await harness({ platform: 'darwin', files: app.files });
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: true } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
+    });
     const personal = await svc.create(desktopInput('Personal'));
     const work = await svc.create(desktopInput('Work'));
+    for (const id of [personal, work])
+      expect((await svc.launch(id, { ...SIGN_IN_CONFIRMED, prepareOnly: true })).kind).toBe(
+        'ready',
+      );
     await launched(svc, personal);
     await launched(svc, work);
     const dirs = (await svc.snapshot()).profiles.map((p) => p.dataDirectory);
@@ -315,9 +335,13 @@ describe.skipIf(isWindows)('experimental Claude Desktop profiles (macOS rules)',
   it('turning the feature off disables those profiles instead of opening the shared account', async () => {
     const app = withClaudeApp('0.14.10');
     const { svc, plans } = await harness({ platform: 'darwin', files: app.files });
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: true } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
+    });
     const id = await svc.create(desktopInput('Work'));
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: false } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: false, cursorAgentIsolation: false },
+    });
     const view = (await svc.snapshot()).profiles.find((p) => p.id === id)!;
     expect(view.compatibility.launch.available).toBe(false);
     await expect(svc.launch(id)).rejects.toMatchObject({
@@ -329,7 +353,9 @@ describe.skipIf(isWindows)('experimental Claude Desktop profiles (macOS rules)',
   it('records the user’s own check for the installed version and asks again after an update', async () => {
     const app = withClaudeApp('0.14.10');
     const { svc } = await harness({ platform: 'darwin', files: app.files });
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: true } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
+    });
     const id = await svc.create(desktopInput('Work'));
     await svc.setManualCheck(id, true);
     let view = (await svc.snapshot()).profiles.find((p) => p.id === id)!;
@@ -359,11 +385,13 @@ describe.skipIf(isWindows)('experimental Claude Desktop profiles (macOS rules)',
     const app = withClaudeApp('0.14.10');
     const { svc, quitRequests } = await harness({ platform: 'darwin', files: app.files });
     await svc.updateSettings({
-      experimental: { claudeDesktopIsolation: true },
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
       launchModes: { 'claude-desktop': 'switch' },
     });
     const personal = await svc.create(desktopInput('Personal'));
     const work = await svc.create(desktopInput('Work'));
+    for (const id of [personal, work])
+      await svc.launch(id, { ...SIGN_IN_CONFIRMED, prepareOnly: true });
     await launched(svc, personal);
     await svc.runtime();
     const outcome = await svc.launch(work);
@@ -393,7 +421,11 @@ describe.skipIf(isWindows)('Claude Code profile opened in Claude Desktop', () =>
     });
     expect(plans).toEqual([]);
 
-    await svc.updateSettings({ experimental: { claudeDesktopIsolation: true } });
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: true, cursorAgentIsolation: false },
+    });
+    for (const id of [personal, work])
+      await svc.launch(id, { ...SIGN_IN_CONFIRMED, prepareOnly: true, target: 'desktop' });
     await launched(svc, personal, { target: 'desktop' });
     await launched(svc, work, { target: 'desktop' });
     await launched(svc, work);
@@ -439,6 +471,12 @@ describe('IPC handler', () => {
       logger: nullLogger,
     });
     await expect(handlers['profiles:launch'](personal, {})).resolves.toMatchObject({
+      kind: 'confirm-sign-in',
+    });
+    await expect(
+      handlers['profiles:launch'](work, { ...SIGN_IN_CONFIRMED, prepareOnly: true }),
+    ).resolves.toMatchObject({ kind: 'ready', snapshot: expect.any(Object) });
+    await expect(handlers['profiles:launch'](personal, SIGN_IN_CONFIRMED)).resolves.toMatchObject({
       kind: 'launched',
       snapshot: expect.any(Object),
     });

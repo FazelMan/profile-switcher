@@ -55,6 +55,7 @@ export function createGeminiCliAdapter(): EnvHomeCliAdapter {
       { name: 'GOOGLE_APPLICATION_CREDENTIALS', active: 'non-empty' },
       { name: 'GEMINI_FORCE_ENCRYPTED_FILE_STORAGE', active: 'true' },
     ],
+    accountUrl: 'https://accounts.google.com/',
     mechanism: msg('mechanism.geminiCli'),
     projectFiles: 'GEMINI.md, .gemini/',
     messages: {

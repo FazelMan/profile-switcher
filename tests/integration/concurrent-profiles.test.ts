@@ -22,7 +22,7 @@ import { MetadataStore } from '../../src/main/storage/metadata-store';
 import { createNodeSystemContext, type SystemContext } from '../../src/main/system';
 import { createProfileInputSchema } from '../../src/shared/domain/profile';
 import type { InstanceStatus, RuntimeSnapshot } from '../../src/shared/ipc';
-import { nullLogger } from '../helpers/fake-system';
+import { nullLogger, SIGN_IN_CONFIRMED } from '../helpers/fake-system';
 
 /**
  * Concurrent multi-profile execution, with real processes (Linux).
@@ -157,7 +157,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     const dirOf = (id: string) => snapshot.profiles.find((p) => p.id === id)!.dataDirectory!;
 
     // 1. Launch Personal and wait until it is confirmed running with its own folder.
-    await svc.launch(personal);
+    await svc.launch(personal, SIGN_IN_CONFIRMED);
     const [personalInstance] = await waitFor(async () => {
       const instances = running(await svc.runtime(), personal);
       return instances.length === 1 ? instances : undefined;
@@ -171,7 +171,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     const personalBefore = hashDirectory(dirOf(personal));
 
     // 2. Launch Work without closing Personal.
-    await svc.launch(work);
+    await svc.launch(work, SIGN_IN_CONFIRMED);
     const [workInstance] = await waitFor(async () => {
       const instances = running(await svc.runtime(), work);
       return instances.length === 1 ? instances : undefined;
@@ -251,8 +251,8 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
         storage: { kind: 'managed' },
       }),
     );
-    await svc.launch(id);
-    await svc.launch(id);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
     const instances = await waitFor(async () => {
       const list = running(await svc.runtime(), id);
       return list.length === 2 ? list : undefined;
@@ -260,7 +260,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     instances.forEach((i) => spawnedPids.add(i.pid!));
     expect(new Set(instances.map((i) => i.pid)).size).toBe(2);
 
-    await svc.launch(other);
+    await svc.launch(other, SIGN_IN_CONFIRMED);
     const [otherInstance] = await waitFor(async () => {
       const list = running(await svc.runtime(), other);
       return list.length === 1 ? list : undefined;
@@ -280,7 +280,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
         storage: { kind: 'managed' },
       }),
     );
-    await svc.launch(id);
+    await svc.launch(id, SIGN_IN_CONFIRMED);
     const [instance] = await waitFor(async () => {
       const list = running(await svc.runtime(), id);
       return list.length === 1 ? list : undefined;
@@ -310,7 +310,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     const dirOf = async (id: string) =>
       (await svc.snapshot()).profiles.find((p) => p.id === id)!.dataDirectory!;
 
-    await svc.launch(personal);
+    await svc.launch(personal, SIGN_IN_CONFIRMED);
     const [personalInstance] = await waitFor(async () => {
       const list = running(await svc.runtime(), personal);
       return list.length === 1 ? list : undefined;
@@ -323,7 +323,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     const personalBefore = hashDirectory(await dirOf(personal));
 
     // Without a decision nothing happens: Personal keeps running, Work is not started.
-    const prompt = await svc.launch(work);
+    const prompt = await svc.launch(work, SIGN_IN_CONFIRMED);
     expect(prompt).toEqual({
       kind: 'confirm-switch',
       running: [
@@ -399,8 +399,8 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
       expect(snapshot.profiles.every((p) => p.compatibility.state === 'Supported')).toBe(true);
       const dirOf = (id: string) => snapshot.profiles.find((p) => p.id === id)!.dataDirectory!;
 
-      await svc.launch(personal);
-      await svc.launch(work);
+      await svc.launch(personal, SIGN_IN_CONFIRMED);
+      await svc.launch(work, SIGN_IN_CONFIRMED);
       for (const id of [personal, work]) {
         const [instance] = await waitFor(async () => {
           const list = running(await svc.runtime(), id);
@@ -474,8 +474,8 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     expect(snapshot.profiles.map((p) => p.compatibility.state)).toEqual(['Supported', 'Supported']);
     const dirOf = (id: string) => snapshot.profiles.find((p) => p.id === id)!.dataDirectory!;
 
-    await svc.launch(personal);
-    await svc.launch(work);
+    await svc.launch(personal, SIGN_IN_CONFIRMED);
+    await svc.launch(work, SIGN_IN_CONFIRMED);
     for (const id of [personal, work]) {
       const [instance] = await waitFor(async () => {
         const list = running(await svc.runtime(), id);
@@ -505,7 +505,7 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
 
     // Switch mode closes the other Cursor profile only after the decision, by asking it to quit.
     await svc.updateSettings({ launchModes: { cursor: 'switch' } });
-    const outcome = await svc.launch(personal);
+    const outcome = await svc.launch(personal, SIGN_IN_CONFIRMED);
     expect(outcome.kind).toBe('confirm-switch');
     for (const id of [personal, work])
       writeFileSync(path.join(dirOf(id), 'data', '.fake-stop'), '');
@@ -513,6 +513,46 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
       async () => (Object.keys(await svc.runtime()).length === 0 ? true : undefined),
       'both to exit',
     );
+  }, 60_000);
+
+  it('cursor-agent: two profiles hold two accounts although the CLI ignores CURSOR_CONFIG_DIR', async () => {
+    const svc = await service();
+    await svc.updateSettings({
+      experimental: { claudeDesktopIsolation: false, cursorAgentIsolation: true },
+    });
+    const ids: string[] = [];
+    for (const [name, account] of [
+      ['Personal', 'ana@example.com'],
+      ['Work', 'ana@work.example'],
+    ] as const) {
+      (system.env as Record<string, string>).PS_FAKE_ACCOUNT = account;
+      const id = await svc.create(
+        createProfileInputSchema.parse({
+          name,
+          appId: 'cursor-agent',
+          color: 'blue',
+          storage: { kind: 'managed' },
+        }),
+      );
+      ids.push(id);
+      await svc.launch(id, SIGN_IN_CONFIRMED);
+      const [instance] = await waitFor(async () => {
+        const list = running(await svc.runtime(), id);
+        return list.length === 1 ? list : undefined;
+      }, `${name} to run`);
+      spawnedPids.add(instance!.pid!);
+      const report = await waitFor(async () => {
+        const result = await svc.verify(id);
+        return result.loggedIn ? result : undefined;
+      }, `${name} to sign in`);
+      expect(report).toMatchObject({
+        account: { email: account },
+        configDirectoryMatches: true,
+        sameAccountProfileIds: [],
+      });
+    }
+    expect((await svc.verify(ids[0]!)).account.email).toBe('ana@example.com');
+    expect(existsSync(path.join(system.homeDir, '.config', 'cursor'))).toBe(false);
   }, 60_000);
 
   it("opens each profile's sign-in page in its own browser profile", async () => {
@@ -543,8 +583,8 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
       );
     const personal = await make('Personal');
     const work = await make('Work');
-    await svc.launch(personal);
-    await svc.launch(work);
+    await svc.launch(personal, SIGN_IN_CONFIRMED);
+    await svc.launch(work, SIGN_IN_CONFIRMED);
     const opened = await waitFor(async () => {
       if (!existsSync(browserLog)) return undefined;
       const lines = readFileSync(browserLog, 'utf8').trim().split('\n').filter(Boolean);

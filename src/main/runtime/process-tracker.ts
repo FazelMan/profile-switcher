@@ -297,6 +297,20 @@ export class ProcessTracker {
     return status ? { profileId: launch.profileId, status } : null;
   }
 
+  /** Running desktop instances started with a profile's own folder from `executable`. */
+  async markedInstances(
+    executable: string,
+  ): Promise<Array<{ profileId: string; launchId: string; pid: number }>> {
+    const found: Array<{ profileId: string; launchId: string; pid: number }> = [];
+    for (const launch of [...this.launches.values()]) {
+      if (launch.marker === null || launch.executable !== executable) continue;
+      const status = await this.evaluate(launch).catch(() => null);
+      if (status?.state === 'running' && status.pid !== null)
+        found.push({ profileId: launch.profileId, launchId: launch.launchId, pid: status.pid });
+    }
+    return found;
+  }
+
   async snapshot(existingProfileIds: ReadonlySet<string>): Promise<RuntimeSnapshot> {
     const result: RuntimeSnapshot = {};
     for (const launch of [...this.launches.values()]) {
