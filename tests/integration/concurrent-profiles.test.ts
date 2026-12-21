@@ -365,10 +365,24 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
       credential: 'GEMINI_API_KEY',
       signIn: '.gemini/oauth_creds.json',
     },
+    {
+      appId: 'grok-build',
+      variable: 'GROK_HOME',
+      credential: 'XAI_API_KEY',
+      signIn: 'auth.json',
+    },
   ])(
     '$appId: two profiles run side by side, each with only its own folder',
     async ({ appId, variable, credential, signIn }) => {
-      system = { ...system, env: { ...system.env, [credential]: 'must-not-reach-profiles' } };
+      system = {
+        ...system,
+        env: {
+          ...system.env,
+          [credential]: 'must-not-reach-profiles',
+          // Would move Grok's sign-in to one shared file; never passed to a profile.
+          GROK_AUTH_PATH: path.join(root, 'shared-auth.json'),
+        },
+      };
       const svc = await service();
       const make = (name: string) =>
         svc.create(
@@ -405,6 +419,8 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
       }
       expect(existsSync(path.join(system.homeDir, '.codex'))).toBe(false);
       expect(existsSync(path.join(system.homeDir, '.gemini'))).toBe(false);
+      expect(existsSync(path.join(system.homeDir, '.grok'))).toBe(false);
+      expect(existsSync(path.join(root, 'shared-auth.json'))).toBe(false);
 
       if (appId === 'codex-cli') {
         expect(await svc.verify(personal)).toMatchObject({
@@ -421,6 +437,83 @@ describe.runIf(process.platform === 'linux')('concurrent profiles (real processe
     },
     60_000,
   );
+
+  it('cursor: two profiles run side by side, each with its own data and extensions folders', async () => {
+    const appImage = path.join(system.homeDir, 'Applications', 'Cursor-1.7.52-x86_64.AppImage');
+    mkdirSync(path.dirname(appImage));
+    writeFileSync(
+      appImage,
+      readFileSync(path.resolve(__dirname, '../e2e/fixtures/apps/cursor-appimage')),
+      {
+        mode: 0o755,
+      },
+    );
+    const record = path.join(root, 'cursor.jsonl');
+    system = {
+      ...system,
+      // Profile Switcher's own AppImage variables must not reach Cursor.
+      env: {
+        ...system.env,
+        PS_E2E_RECORD_FILE: record,
+        APPIMAGE: '/opt/Profile-Switcher.AppImage',
+      },
+    };
+    const svc = await service();
+    const make = (name: string) =>
+      svc.create(
+        createProfileInputSchema.parse({
+          name,
+          appId: 'cursor',
+          color: 'blue',
+          storage: { kind: 'managed' },
+        }),
+      );
+    const personal = await make('Personal');
+    const work = await make('Work');
+    const snapshot = await svc.snapshot();
+    expect(snapshot.profiles.map((p) => p.compatibility.state)).toEqual(['Supported', 'Supported']);
+    const dirOf = (id: string) => snapshot.profiles.find((p) => p.id === id)!.dataDirectory!;
+
+    await svc.launch(personal);
+    await svc.launch(work);
+    for (const id of [personal, work]) {
+      const [instance] = await waitFor(async () => {
+        const list = running(await svc.runtime(), id);
+        return list.length === 1 ? list : undefined;
+      }, `${id} to run`);
+      spawnedPids.add(instance!.pid!);
+      expect(instance!.configDirectory).toBe('verified');
+      const args = readFileSync(`/proc/${instance!.pid}/cmdline`, 'utf8')
+        .split('\0')
+        .filter(Boolean);
+      expect(args.at(-1)).toBe(`--user-data-dir=${path.join(dirOf(id), 'data')}`);
+      expect(args).toContain(`--extensions-dir=${path.join(dirOf(id), 'extensions')}`);
+      await waitFor(
+        async () =>
+          existsSync(path.join(dirOf(id), 'data', 'User', 'globalStorage', 'state.json'))
+            ? true
+            : undefined,
+        `${id} sign-in`,
+      );
+    }
+    expect(existsSync(path.join(system.homeDir, '.config', 'Cursor'))).toBe(false);
+    const launches = readFileSync(record, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { appimage: string });
+    expect(launches.map((launch) => launch.appimage)).toEqual(['', '']);
+
+    // Switch mode closes the other Cursor profile only after the decision, by asking it to quit.
+    await svc.updateSettings({ launchModes: { cursor: 'switch' } });
+    const outcome = await svc.launch(personal);
+    expect(outcome.kind).toBe('confirm-switch');
+    for (const id of [personal, work])
+      writeFileSync(path.join(dirOf(id), 'data', '.fake-stop'), '');
+    await waitFor(
+      async () => (Object.keys(await svc.runtime()).length === 0 ? true : undefined),
+      'both to exit',
+    );
+  }, 60_000);
 
   it("opens each profile's sign-in page in its own browser profile", async () => {
     const browserLog = path.join(root, 'browser.jsonl');

@@ -131,6 +131,37 @@ const messages: Record<MessageCode, string> = {
     'If GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true is set, Gemini CLI keeps the sign-in in one OS keychain entry shared by all profiles; profiles are then marked Needs verification.',
   'compat.geminiCli.limitation.noStatus':
     'Gemini CLI has no command that reports its sign-in, so Profile Switcher cannot verify which account a profile uses. Check it inside Gemini CLI.',
+  'compat.grokBuild.guarantee.credentials':
+    "A browser or device-code sign-in made in this profile is stored in this folder (auth.json), together with the profile's settings, sessions, and memory. Grok Build does not use the OS keychain.",
+  'compat.grokBuild.guidance.signIn':
+    'Launch the profile and sign in when Grok asks (or run grok login in it). Each profile signs in separately.',
+  'compat.grokBuild.limitation.signInBrowser':
+    "The sign-in page approves whichever xAI account the browser is signed in to. On Linux, Profile Switcher opens it in this profile's own browser profile; on macOS and Windows it opens in your default browser, so check the account before you approve.",
+  'compat.grokBuild.limitation.noStatus':
+    'Grok Build has no command that reports its sign-in, so Profile Switcher cannot verify which account a profile uses. Check it inside Grok with /status.',
+  'compat.cursor.isolated.summary':
+    "Separate data and extensions folders through Cursor's --user-data-dir and --extensions-dir options. Detected Cursor {version}.",
+  'compat.cursor.shared.summary': 'Opens Cursor with its normal data folder. Not isolated.',
+  'compat.cursor.shared.limitation':
+    'Settings, chats, extensions, and the signed-in account are shared with every other Cursor window that uses the normal data folder.',
+  'compat.cursor.guarantee.folders':
+    "Cursor keeps this profile's settings, chats, application state (including the stored sign-in), and extensions in this profile's own folder.",
+  'compat.cursor.guarantee.concurrent':
+    'Each profile opens as its own Cursor instance, so profiles can run side by side. Launching one never modifies another; it is closed only in Switch mode, after you confirm.',
+  'compat.cursor.guarantee.untouched':
+    'Profile Switcher never reads, changes, or copies anything inside the folder.',
+  'compat.cursor.limitation.signInLocation':
+    'Cursor documents --user-data-dir for running separate instances, but not where it keeps the account sign-in. Check the account in each profile (Cursor Settings → Account) after signing in.',
+  'compat.cursor.limitation.signInBrowser':
+    'Cursor opens its sign-in page in your default browser, which approves whichever cursor.com account that browser is signed in to. Make sure the browser shows the right account before you approve.',
+  'compat.cursor.limitation.sharedHome':
+    'Anything Cursor keeps outside these folders is shared by every profile: for example the global MCP servers in ~/.cursor/mcp.json, the Cursor command-line agent, and OS keychain items.',
+  'compat.cursor.guidance.install':
+    'Install Cursor from cursor.com, then refresh detection. On Linux, install the .deb or .rpm package, or keep the AppImage in ~/Applications.',
+  'compat.cursor.guidance.signIn':
+    "Open the profile and sign in from Cursor's welcome screen or Cursor Settings → Account. Each profile signs in separately.",
+  'compat.cursor.guidance.check':
+    'Sign in to one profile at a time, then reopen each profile and confirm it shows its own account.',
   'compat.appNotFound.summary': '{app} was not found on this computer.',
   'compat.unknownApp.summary':
     'This profile targets an application ("{app}") that this version of Profile Switcher does not support.',
@@ -149,6 +180,8 @@ const messages: Record<MessageCode, string> = {
   'mechanism.claudeDesktop.experimental': '--user-data-dir (undocumented · experimental)',
   'mechanism.codexCli': 'CODEX_HOME (documented by OpenAI)',
   'mechanism.geminiCli': 'GEMINI_CLI_HOME (documented by Google)',
+  'mechanism.grokBuild': 'GROK_HOME (documented by xAI)',
+  'mechanism.cursor': "--user-data-dir (Cursor's own option)",
   'launch.note.terminalOpened': 'A terminal window was opened for this profile.',
   'launch.note.processStarted': 'The application process was started.',
   'launch.note.sharedLaunch': "This launch uses the application's shared sign-in.",
@@ -468,6 +501,8 @@ export const en = {
       allowNonEmptyHelp: 'Existing files are never modified or deleted by Profile Switcher.',
       workingDirectory: 'Start in folder',
       workingDirectoryHelp: 'The folder the terminal opens in. Defaults to your home folder.',
+      workingDirectoryHelpDesktop:
+        'A folder {app} opens when this profile starts. Leave it empty to open {app} as usual.',
       advanced: 'Advanced',
       inheritCredentialEnv: 'Pass credential environment variables through',
       inheritCredentialEnvHelp:

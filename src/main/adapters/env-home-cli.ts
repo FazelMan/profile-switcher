@@ -37,7 +37,7 @@ export interface StatusReading {
 /**
  * Describes a command-line tool whose whole configuration, including its
  * stored sign-in, moves to the folder named by one documented environment
- * variable (Codex CLI: CODEX_HOME, Gemini CLI: GEMINI_CLI_HOME).
+ * variable (Codex CLI: CODEX_HOME, Gemini CLI: GEMINI_CLI_HOME, Grok Build: GROK_HOME).
  */
 export interface EnvHomeCliSpec {
   id: string;
@@ -52,6 +52,13 @@ export interface EnvHomeCliSpec {
   credentialVariables: readonly string[];
   /** Reported, not removed: per-profile sign-in does not apply while they are active. */
   providerVariables: readonly EnvSwitch[];
+  /**
+   * Removed from every launch with a profile folder, whatever the profile's
+   * credential option: they would move the stored sign-in out of that folder.
+   */
+  locationVariables?: readonly string[];
+  /** See AppAdapter.honorsBrowserVariable. */
+  honorsBrowserVariable?: AppAdapter['honorsBrowserVariable'];
   mechanism: Message;
   /** Shown in the generic project-files limitation, e.g. "AGENTS.md and .codex/". */
   projectFiles: string;
@@ -81,7 +88,7 @@ function invocation(system: SystemContext, executable: string, args: string[]) {
  * own default even if Profile Switcher was started with it set.
  */
 export function envHomeChanges(
-  spec: Pick<EnvHomeCliSpec, 'homeVariable' | 'credentialVariables'>,
+  spec: Pick<EnvHomeCliSpec, 'homeVariable' | 'credentialVariables' | 'locationVariables'>,
   profile: { storage: { kind: string }; launch: { inheritCredentialEnv: boolean } },
   dataDirectory: string | null,
   executable: string,
@@ -91,7 +98,10 @@ export function envHomeChanges(
   const set: Record<string, string> = {};
   if (profile.storage.kind === 'app-default' || dataDirectory === null)
     unset.push(spec.homeVariable);
-  else set[spec.homeVariable] = dataDirectory;
+  else {
+    set[spec.homeVariable] = dataDirectory;
+    unset.push(...(spec.locationVariables ?? []));
+  }
   // GUI apps start with a minimal PATH; npm installs need their `node`.
   return { set, unset, prependPath: [pathApiFor(platform).dirname(executable)] };
 }
@@ -110,6 +120,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
   readonly supportsCopyCommand = true;
   readonly credentialVariables: readonly string[];
   readonly providerVariables: readonly EnvSwitch[];
+  readonly honorsBrowserVariable: AppAdapter['honorsBrowserVariable'];
 
   constructor(private readonly spec: EnvHomeCliSpec) {
     this.id = spec.id;
@@ -118,6 +129,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
     this.supportsVerification = spec.status !== undefined;
     this.credentialVariables = spec.credentialVariables;
     this.providerVariables = spec.providerVariables;
+    this.honorsBrowserVariable = spec.honorsBrowserVariable;
   }
 
   reservedDirectories(system: SystemContext): string[] {
@@ -156,7 +168,7 @@ export class EnvHomeCliAdapter implements AppAdapter {
         system.env,
         {
           set: { [this.spec.homeVariable]: context.scratchDir },
-          unset: [...this.spec.credentialVariables],
+          unset: [...this.spec.credentialVariables, ...(this.spec.locationVariables ?? [])],
           prependPath: [pathApiFor(system.platform).dirname(match.path)],
         },
         system.platform,

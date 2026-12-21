@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stand-in for xAI's Grok Build CLI used by automated tests. It never contacts
+# any service. Like the real CLI it keeps its configuration and sign-in in
+# ${GROK_HOME:-$HOME/.grok}, and opens sign-in pages with the command in
+# BROWSER (on Linux).
+root="${GROK_HOME:-$HOME/.grok}"
+case "$1" in
+  --version) echo "grok 0.1.42"; exit 0 ;;
+esac
+if [ -n "$PS_E2E_RECORD_FILE" ]; then
+  if [ -n "$XAI_API_KEY" ]; then api_key=true; else api_key=false; fi
+  printf '{"pid":%s,"configDir":"%s","apiKeyPresent":%s,"cwd":"%s"}\n' "$$" "${GROK_HOME:-}" "$api_key" "$(pwd)" >> "$PS_E2E_RECORD_FILE"
+fi
+if [ -n "$PS_FAKE_CLAUDE_HOLD" ] && [ -n "$GROK_HOME" ]; then
+  mkdir -p "$root"
+  printf '{"access_token":"fake"}\n' > "${GROK_AUTH_PATH:-$root/auth.json}"
+  i=0
+  while [ "$i" -lt 1200 ] && [ ! -e "$GROK_HOME/.fake-stop" ]; do sleep 0.25; i=$((i + 1)); done
+fi
+exit 0

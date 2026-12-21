@@ -18,7 +18,7 @@ why.
 │      │         ├─ ProcessTracker (runtime records, PID files)         │
 │      │         └─ ProcessCloser (Switch mode only, after confirmation) │
 │      ├─ AdapterRegistry ── Claude Code / Claude Desktop / Codex CLI / │
-│      │                      Gemini CLI adapters                        │
+│      │                      Gemini CLI / Grok Build / Cursor adapters  │
 │      └─ Launcher ── terminals / quoting / environment                │
 │ SystemContext: FileProbe · CommandRunner · ProcessSpawner ·          │
 │                ProcessInspector (the only place that touches the OS) │
@@ -83,13 +83,22 @@ results: `Supported`, `Unsupported`, `NeedsVerification`,
 (`isolated`, `experimental`, or `shared`) and lists of guarantees,
 limitations, and guidance.
 
-Codex CLI and Gemini CLI share `EnvHomeCliAdapter`
+Codex CLI, Gemini CLI, and Grok Build share `EnvHomeCliAdapter`
 (`src/main/adapters/env-home-cli.ts`): a tool whose configuration and sign-in
 move with one documented environment variable. Each is a small spec (variable,
 credential and provider variables, default folder, optional status command,
 messages). Adapters may declare `credentialVariables` and `providerVariables`;
-Diagnostics lists the union. Detection receives a scratch folder owned by
-Profile Switcher for tools that write files even for `--version`.
+Diagnostics lists the union. `locationVariables` (Grok: `GROK_AUTH_PATH`) are
+removed from every launch with a profile folder. `honorsBrowserVariable` can
+name the platforms where a tool reads `BROWSER` and whether it splits the
+value. Detection receives a scratch folder owned by Profile Switcher for tools
+that write files even for `--version`.
+
+Cursor (`src/main/adapters/cursor.ts`) is a desktop adapter whose isolation is
+its own `--user-data-dir` and `--extensions-dir` options. Its launch plan puts
+the data folder last, as the marker by which the tracker finds the main
+process. On Linux the launcher starts desktop applications directly, without
+Profile Switcher's own AppImage and Electron variables.
 
 An adapter may declare an **experimental** isolation mechanism
 (`AppAdapter.experimental`): a feature flag in Settings (off by default) and

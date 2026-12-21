@@ -124,6 +124,31 @@ Use two accounts per tool. Repeat for Codex CLI and Gemini CLI.
 | 3c.6 | Quit both, relaunch each.                                                              | Each is still signed in to its own account.                                       |
 | 3c.7 | Gemini only: set `GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true`, restart Profile Switcher. | Gemini profiles show **Needs verification** with the shared-keychain explanation. |
 
+## 3d. Grok Build (every OS)
+
+Use two xAI accounts.
+
+| #    | Step                                                                  | Expected result                                                                      |
+| ---- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 3d.1 | Create **Personal** and **Work** Grok Build profiles.                 | Both show **Supported** and the mechanism `GROK_HOME`.                               |
+| 3d.2 | Launch Personal and sign in when Grok asks.                           | Linux: the sign-in page opens in a separate browser window for this profile.         |
+| 3d.3 | Launch Work without closing Personal; sign in with the other account. | Both run. `/status` in each shows its own account.                                   |
+| 3d.4 | Check `~/.grok`.                                                      | Only the installer's `bin` (and files it wrote); no `auth.json` from these launches. |
+| 3d.5 | Quit both, relaunch each.                                             | Each is still signed in to its own account.                                          |
+
+## 3e. Cursor (every OS)
+
+Use two Cursor accounts.
+
+| #    | Step                                                                                   | Expected result                                                                     |
+| ---- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 3e.1 | Create **Personal** and **Work** Cursor profiles (optionally with a Start in folder).  | Both show **Supported** with the detected Cursor version.                           |
+| 3e.2 | Open Personal and sign in from the welcome screen or Cursor Settings → Account.        | A new Cursor window opens (with the folder, if set). Sign-in completes in it.       |
+| 3e.3 | In the browser, sign out of cursor.com. Open Work and sign in with the other account.  | Two Cursor windows run; each shows its own account in Cursor Settings → Account.    |
+| 3e.4 | Install an extension in Work only.                                                     | Personal does not have it.                                                          |
+| 3e.5 | Quit both, open each again.                                                            | Each is still signed in to its own account. Details shows each as **Running**.      |
+| 3e.6 | Switch mode: Settings → Running several profiles → Cursor → **Switch**; open Personal. | The dialog lists Work; **Close and open** quits Work normally, then opens Personal. |
+
 ## 3b. Persian interface
 
 | #    | Step                                                                             | Expected result                                                                                    |

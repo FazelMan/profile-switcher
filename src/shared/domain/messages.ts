@@ -51,7 +51,7 @@ export const MESSAGE_CODES = [
   'compat.claudeDesktop.experimental.limitation.sharedSystem',
   'compat.claudeDesktop.experimental.guidance.signInOneAtATime',
   'compat.claudeDesktop.experimental.guidance.check',
-  // Command-line tools configured through one folder variable (Codex CLI, Gemini CLI)
+  // Command-line tools configured through one folder variable (Codex CLI, Gemini CLI, Grok Build)
   'compat.cli.isolated.summary',
   'compat.cli.isolated.guarantee.configDir',
   'compat.cli.isolated.guarantee.concurrent',
@@ -73,6 +73,23 @@ export const MESSAGE_CODES = [
   'compat.geminiCli.guidance.signIn',
   'compat.geminiCli.limitation.encryptedStorage',
   'compat.geminiCli.limitation.noStatus',
+  'compat.grokBuild.guarantee.credentials',
+  'compat.grokBuild.guidance.signIn',
+  'compat.grokBuild.limitation.signInBrowser',
+  'compat.grokBuild.limitation.noStatus',
+  // Cursor (editor)
+  'compat.cursor.isolated.summary',
+  'compat.cursor.shared.summary',
+  'compat.cursor.shared.limitation',
+  'compat.cursor.guarantee.folders',
+  'compat.cursor.guarantee.concurrent',
+  'compat.cursor.guarantee.untouched',
+  'compat.cursor.limitation.signInLocation',
+  'compat.cursor.limitation.signInBrowser',
+  'compat.cursor.limitation.sharedHome',
+  'compat.cursor.guidance.install',
+  'compat.cursor.guidance.signIn',
+  'compat.cursor.guidance.check',
   // Generic compatibility
   'compat.appNotFound.summary',
   'compat.unknownApp.summary',
@@ -89,6 +106,8 @@ export const MESSAGE_CODES = [
   'mechanism.claudeDesktop.experimental',
   'mechanism.codexCli',
   'mechanism.geminiCli',
+  'mechanism.grokBuild',
+  'mechanism.cursor',
   // Launch notes
   'launch.note.terminalOpened',
   'launch.note.processStarted',

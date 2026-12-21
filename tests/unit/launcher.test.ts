@@ -150,13 +150,46 @@ describe('Launcher on Linux', () => {
     });
   });
 
-  it('does not launch desktop apps on Linux', async () => {
-    await expect(
-      new Launcher(fakeSystem({ files }), '/l', nullLogger).launch(
-        { type: 'desktop', target: '/opt/x', args: [], marker: null, isolation: 'shared' },
-        context,
-      ),
-    ).rejects.toMatchObject({ appError: { code: 'APP_UNSUPPORTED_PLATFORM' } });
+  it('starts desktop apps directly, found later by their marker, without its own AppImage variables', async () => {
+    const spawner = fakeSpawner();
+    const system = fakeSystem({
+      files,
+      spawner,
+      env: {
+        PATH: '/usr/bin',
+        HOME: '/home/tester',
+        APPIMAGE: '/home/tester/Applications/Profile-Switcher.AppImage',
+        APPDIR: '/tmp/.mount_abc',
+        CHROME_DESKTOP: 'profile-switcher.desktop',
+        KEEP_ME: 'yes',
+      },
+    });
+    const marker = '--user-data-dir=/data/profiles/cursor/work-abc234/data';
+    const report = await new Launcher(system, '/l', nullLogger).launch(
+      {
+        type: 'desktop',
+        target: '/usr/share/cursor/cursor',
+        args: ['--extensions-dir=/data/profiles/cursor/work-abc234/extensions', marker],
+        marker,
+        isolation: 'isolated',
+      },
+      context,
+    );
+    expect(report).toMatchObject({ method: 'direct', pid: null, tracking: 'marker' });
+    const call = spawner.calls[0]!;
+    expect(call.file).toBe('/usr/share/cursor/cursor');
+    expect(call.args.at(-1)).toBe(marker);
+    expect(call.cwd).toBe('/home/tester');
+    expect(call.env.APPIMAGE).toBeUndefined();
+    expect(call.env.APPDIR).toBeUndefined();
+    expect(call.env.CHROME_DESKTOP).toBeUndefined();
+    expect(call.env.KEEP_ME).toBe('yes');
+
+    const plain = await new Launcher(fakeSystem({ files }), '/l', nullLogger).launch(
+      { type: 'desktop', target: '/opt/x', args: [], marker: null, isolation: 'shared' },
+      context,
+    );
+    expect(plain).toMatchObject({ pid: 4242, tracking: 'child' });
   });
 });
 

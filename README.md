@@ -74,6 +74,8 @@ or both side by side, with one click. Everything stays on your computer.
 | Claude Desktop | Shared launch; separate profiles **experimental** (opt-in) | Shared launch; separate profiles **experimental** (opt-in) | Not available                 |
 | Codex CLI      | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
 | Gemini CLI     | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
+| Grok Build     | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
+| Cursor         | Isolated, concurrent profiles                              | Isolated, concurrent profiles                              | Isolated, concurrent profiles |
 
 - **Claude Code** isolation uses Anthropic's documented `CLAUDE_CONFIG_DIR`.
   With Claude Code 2.1.296 on Linux, this project confirmed that the CLI
@@ -104,6 +106,18 @@ or both side by side, with one click. Everything stays on your computer.
   has no sign-in status command, so there is no **Verify**. If
   `GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true` is set, Gemini CLI uses one
   keychain entry for every folder and profiles show **Needs verification**.
+- **Grok Build** (xAI's terminal coding agent, `grok`) isolation uses
+  `GROK_HOME`, which xAI documents as Grok's configuration folder; the sign-in
+  is stored in `auth.json` there. `XAI_API_KEY` is removed from launches by
+  default and `GROK_AUTH_PATH` always. There is no **Verify**; use `/status`
+  inside Grok. On Linux, sign-in pages open in the profile's own browser
+  profile.
+- **Cursor** profiles open the Cursor editor with Cursor's own
+  `--user-data-dir` (settings, chats, and account sign-in) and
+  `--extensions-dir` options pointed at the profile's folder, so each account
+  runs in its own Cursor window. Cursor does not document where it keeps the
+  sign-in, so check the account in each profile once. The Cursor command-line
+  agent is not supported yet.
 - **Signing in to different accounts.** Claude Code signs in through your
   browser, and the sign-in page approves whichever claude.ai account the
   browser is signed in to. Profile Switcher therefore opens each profile's

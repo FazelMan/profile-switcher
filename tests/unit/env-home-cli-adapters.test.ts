@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCodexCliAdapter, parseCodexLoginStatus } from '../../src/main/adapters/codex-cli';
 import { createGeminiCliAdapter } from '../../src/main/adapters/gemini-cli';
-import type { ProfileFsState } from '../../src/main/adapters/types';
+import { createGrokBuildAdapter } from '../../src/main/adapters/grok-build';
+import { browserVariableUsable, type ProfileFsState } from '../../src/main/adapters/types';
 import type { DetectionResult } from '../../src/shared/domain/compatibility';
 import type { Profile } from '../../src/shared/domain/profile';
 import { fakeFiles, fakeRunner, fakeSystem } from '../helpers/fake-system';
@@ -31,6 +32,15 @@ const cases = [
     versionOutput: '0.63.0',
     version: '0.63.0',
     reserved: '/home/tester/.gemini',
+  },
+  {
+    adapter: createGrokBuildAdapter(),
+    exe: '/usr/local/bin/grok',
+    variable: 'GROK_HOME',
+    credential: 'XAI_API_KEY',
+    versionOutput: 'grok 0.1.42',
+    version: '0.1.42',
+    reserved: '/home/tester/.grok',
   },
 ] as const;
 
@@ -239,5 +249,93 @@ describe('Codex CLI verification', () => {
         ),
       ),
     ).rejects.toMatchObject({ appError: { code: 'VERIFICATION_FAILED' } });
+  });
+});
+
+describe('Grok Build specifics', () => {
+  const adapter = createGrokBuildAdapter();
+  const found: DetectionResult = {
+    status: 'found',
+    executablePath: '/home/tester/.grok/bin/grok',
+    version: '0.1.42',
+    source: 'known-location',
+    checkedAt: '',
+  };
+  const evaluate = (env: Record<string, string>) =>
+    adapter.evaluate({
+      profile: profile('grok-build'),
+      dataDirectory: DIR,
+      fsState: okFs,
+      detection: found,
+      system: fakeSystem({ env: { PATH: '/usr/bin', ...env } }),
+      experimental: NO_EXPERIMENTS,
+    });
+
+  it('finds the installer’s own copy under ~/.grok/bin when grok is not on PATH', async () => {
+    const system = fakeSystem({
+      env: { PATH: '/usr/bin', HOME: '/home/tester' },
+      files: fakeFiles({ '/home/tester/.grok/bin/grok': 'exec' }),
+    });
+    expect(await adapter.detect(system)).toMatchObject({
+      status: 'found',
+      executablePath: '/home/tester/.grok/bin/grok',
+      source: 'known-location',
+    });
+  });
+
+  it('always removes GROK_AUTH_PATH, which would move the sign-in out of the profile folder', () => {
+    for (const inheritCredentialEnv of [false, true]) {
+      const plan = adapter.buildLaunchPlan({
+        profile: profile('grok-build', {
+          launch: { workingDirectory: null, inheritCredentialEnv },
+        }),
+        dataDirectory: DIR,
+        detection: found,
+        system: fakeSystem(),
+        experimental: NO_EXPERIMENTS,
+      });
+      expect(plan.env.set).toEqual({ GROK_HOME: DIR });
+      expect(plan.env.unset).toContain('GROK_AUTH_PATH');
+      expect(plan.env.unset.includes('XAI_API_KEY')).toBe(!inheritCredentialEnv);
+    }
+    const shared = adapter.buildLaunchPlan({
+      profile: profile('grok-build', { storage: { kind: 'app-default' } }),
+      dataDirectory: null,
+      detection: found,
+      system: fakeSystem(),
+      experimental: NO_EXPERIMENTS,
+    });
+    expect(shared.env.unset).not.toContain('GROK_AUTH_PATH');
+  });
+
+  it('needs verification while an external auth provider mints one token for every profile', () => {
+    expect(evaluate({ GROK_AUTH_PROVIDER_COMMAND: '/usr/local/bin/sso' }).state).toBe(
+      'NeedsVerification',
+    );
+    expect(evaluate({ GROK_AUTH_PROVIDER_COMMAND: '' }).state).toBe('Supported');
+  });
+
+  it('offers no Verify, because Grok cannot report its sign-in from the command line', () => {
+    expect(adapter.supportsVerification).toBe(false);
+    expect(evaluate({}).limitations.map((m) => m.code)).toEqual(
+      expect.arrayContaining([
+        'compat.grokBuild.limitation.noStatus',
+        'compat.grokBuild.limitation.signInBrowser',
+      ]),
+    );
+  });
+
+  it('uses BROWSER only on Linux, and only with an opener path Grok will not split', () => {
+    expect(browserVariableUsable(adapter, 'linux')).toBe(true);
+    expect(browserVariableUsable(adapter, 'darwin')).toBe(false);
+    expect(browserVariableUsable(adapter, 'win32')).toBe(false);
+    expect(browserVariableUsable(adapter, 'linux', '/home/t/.local/state/x/p.browser.sh')).toBe(
+      true,
+    );
+    expect(browserVariableUsable(adapter, 'linux', '/home/t q/.local/state/p.browser.sh')).toBe(
+      false,
+    );
+    expect(browserVariableUsable(adapter, 'linux', '/mnt/a:b/p.browser.sh')).toBe(false);
+    expect(browserVariableUsable(createCodexCliAdapter(), 'linux')).toBe(false);
   });
 });

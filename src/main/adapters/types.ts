@@ -78,6 +78,29 @@ export interface ExperimentalIsolation {
   mechanism: Message;
 }
 
+/** Where an application reads BROWSER, and how it parses the value. */
+export interface BrowserVariableSupport {
+  platforms: readonly SupportedPlatform[];
+  /**
+   * The application splits BROWSER at whitespace and ':' (Rust's webbrowser
+   * crate), so it is set only when the opener's path has neither.
+   */
+  splitsValue: boolean;
+}
+
+/** Whether BROWSER may point at `opener` for this adapter on `platform`. */
+export function browserVariableUsable(
+  adapter: Pick<AppAdapter, 'honorsBrowserVariable'>,
+  platform: NodeJS.Platform,
+  opener?: string,
+): boolean {
+  const support = adapter.honorsBrowserVariable;
+  if (support === undefined || support === false) return false;
+  if (support === true) return true;
+  if (!(support.platforms as readonly string[]).includes(platform)) return false;
+  return !(support.splitsValue && opener !== undefined && /[\s:]/.test(opener));
+}
+
 /**
  * Everything application-specific lives behind this interface. React
  * components and services never branch on application IDs; they read these
@@ -105,9 +128,10 @@ export interface AppAdapter {
   /**
    * The application opens links, including its sign-in page, with the
    * command in BROWSER; Profile Switcher can then give each profile its own
-   * browser profile for signing in.
+   * browser profile for signing in. `true` on every platform where sign-in
+   * browsers are offered, or the details where support is narrower.
    */
-  readonly honorsBrowserVariable?: boolean;
+  readonly honorsBrowserVariable?: boolean | BrowserVariableSupport;
   /** Adapter ID of a desktop app that can be opened with this profile's account. */
   readonly desktopCompanion?: string;
 

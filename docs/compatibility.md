@@ -30,6 +30,8 @@ in with.
 | Claude Desktop | Linux                 | **Unsupported** (no official build)                                                                          | **Unsupported**          | Not available                                                              | n/a                                                                      | n/a                                                               |
 | Codex CLI      | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `codex.cmd` on Windows: not tracked)            | Linux: yes (`CODEX_HOME`)                                         |
 | Gemini CLI     | macOS, Windows, Linux | **Supported** (documented; verified on Linux)                                                                | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code (npm `gemini.cmd` on Windows: not tracked)           | Linux: yes (`GEMINI_CLI_HOME`)                                    |
+| Grok Build     | macOS, Windows, Linux | **Supported** (documented; checked against the source, not yet run)                                          | **Supported**            | New terminal window, or copy command                                       | Same as Claude Code                                                      | Linux: yes (`GROK_HOME`)                                          |
+| Cursor         | macOS, Windows, Linux | **Supported** (`--user-data-dir`, Cursor's own option; sign-in location not documented)                      | **Supported**            | `--extensions-dir`, then `--user-data-dir=<folder>/data` as last argument  | Main process found by its folder argument, helpers excluded              | Yes: the folder is read back from the main process's command line |
 
 "Documented" means the vendor documents the mechanism. Device verification
 status is listed below; macOS and Windows builds are compiled and unit-tested
@@ -248,6 +250,104 @@ inside this directory", useful for "keeping CLI state isolated". In Gemini CLI
 | Two profiles run concurrently with their own `GEMINI_CLI_HOME` and no key variable                          | Linux, stand-in `gemini`                                                         | Passing                         |
 | Google sign-in for two real accounts; macOS/Windows                                                         | —                                                                                | **Not verified yet**            |
 
+## Grok Build
+
+### Mechanism
+
+Grok Build is xAI's terminal coding agent (started with `grok`; it used to be
+called Grok CLI). Profile Switcher starts `grok` with `GROK_HOME` set to the
+profile's folder. xAI's
+[configuration documentation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md)
+lists `GROK_HOME` as "Override config directory (default: `~/.grok`)", and the
+[authentication documentation](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/02-authentication.md)
+says the browser sign-in is stored in `auth.json` there.
+
+- In Grok's source (`xai-grok-login/src/storage.rs`), the sign-in file is
+  `$GROK_HOME/auth.json` unless `GROK_AUTH_PATH` names another file. No OS
+  keychain is used. Profile Switcher therefore removes `GROK_AUTH_PATH` from
+  every launch with a profile folder, whatever the profile's credential option.
+- `XAI_API_KEY` (a fallback key used when no session is stored) is removed by
+  default.
+- `GROK_AUTH_PROVIDER_COMMAND` (an external auth provider, which mints the same
+  token for every folder) marks profiles **Needs verification**.
+- Grok opens its sign-in page with Rust's `webbrowser` crate, which reads
+  `BROWSER` on Linux, so on Linux each profile signs in through its own browser
+  profile (see below). The crate splits `BROWSER` at whitespace and `:`, so it
+  is set only when the opener's path has neither. On macOS and Windows the
+  default browser is used.
+- There is no **Verify**: Grok has no command that reports its sign-in
+  without starting a session (`/status` inside Grok shows it).
+- The installer puts the program in `~/.grok/bin`. That folder is Grok's own
+  default configuration folder and is reserved: custom profile folders may not
+  overlap it.
+
+### Not guaranteed
+
+- Project files (`AGENTS.md`, `.grok/`) apply to every profile.
+- Enterprise files the installer writes (`~/.grok/managed_config.toml`,
+  `requirements.toml`) are in the default folder only.
+- Plans and organization access come from the signed-in account.
+
+### Evidence
+
+| Check                                                                                           | Environment                                                 | Result                          |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------- |
+| `GROK_HOME` documented as the configuration folder; sign-in stored in `auth.json` there         | xai-org/grok-build documentation                            | Documented                      |
+| Sign-in path is `$GROK_HOME/auth.json` unless `GROK_AUTH_PATH` is set; no keychain              | xai-org/grok-build source (`xai-grok-login/src/storage.rs`) | Confirmed by reading the source |
+| Sign-in pages are opened through `webbrowser`, which honors `BROWSER` on Linux                  | grok-build source; webbrowser 1.2.4 source (`src/unix.rs`)  | Confirmed by reading the source |
+| Two profiles run concurrently with their own `GROK_HOME`, no `XAI_API_KEY`, no `GROK_AUTH_PATH` | Linux, stand-in `grok`                                      | Passing                         |
+| A real Grok Build on any OS; sign-in with two real accounts                                     | —                                                           | **Not verified yet**            |
+
+## Cursor
+
+### Mechanism
+
+Profile Switcher opens the Cursor editor with two of its own command-line
+options, inherited from VS Code: `--extensions-dir=<folder>/extensions` and,
+as the last argument, `--user-data-dir=<folder>/data`. VS Code's help text for
+`--user-data-dir` says it "can be used to open multiple distinct instances".
+The data folder holds Cursor's settings, chats, and application state,
+including the stored account sign-in, so each profile has its own account.
+Without `--extensions-dir`, extensions would come from the shared
+`~/.cursor/extensions`.
+
+- Each profile runs as its own Cursor instance, so profiles run side by side.
+  The main process is found by its final argument (helper processes, which
+  carry `--type=`, are excluded), like experimental Claude Desktop profiles.
+- **Start in folder** is opened in Cursor.
+- macOS: `open -n -a Cursor.app --args …`. Windows: `Cursor.exe` is started
+  directly. Linux: the application binary (`/usr/share/cursor/cursor` from the
+  .deb/.rpm package, or `/opt/Cursor`, `/opt/cursor`) or a
+  `Cursor-<version>-*.AppImage` in `~/Applications`, `~/AppImages`,
+  `~/.local/bin`, `~/Downloads`, or `/opt` (the newest one) is started
+  directly, with Profile Switcher's own `APPIMAGE`, `APPDIR`, `ARGV0`, `OWD`,
+  `CHROME_DESKTOP`, and `ELECTRON_RUN_AS_NODE` removed.
+- The version comes from `Info.plist` (macOS), `resources/app/package.json`
+  (Windows, Linux package), or the AppImage's file name.
+- Profile Switcher never reads, writes, or copies anything inside the
+  folders.
+
+### Not guaranteed
+
+- Cursor does not document where it keeps the account sign-in. Check the
+  account in each profile after signing in.
+- Cursor opens its sign-in page in the default browser, which approves
+  whichever cursor.com account that browser is signed in to.
+- `~/.cursor` (global MCP servers in `mcp.json`, the Cursor command-line agent)
+  and OS keychain items are shared by every profile.
+- Project files (`.cursor/`, `AGENTS.md`) apply to every profile.
+- The Cursor command-line agent (`cursor-agent`) is not supported yet: on macOS
+  it keeps its sign-in in the OS keychain, which `CURSOR_CONFIG_DIR` does not
+  change.
+
+### Evidence
+
+| Check                                                                                                        | Environment                     | Result               |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------- | -------------------- |
+| Two profiles run concurrently with their own data and extensions folders, identified by their final argument | Linux, stand-in Cursor AppImage | Passing              |
+| Profile Switcher's `APPIMAGE` does not reach Cursor                                                          | same                            | Passing              |
+| A real Cursor on any OS; sign-in with two real accounts                                                      | —                               | **Not verified yet** |
+
 ## Signing in to different accounts (browser profiles)
 
 Claude Code's `/login` opens the claude.ai sign-in page in a browser, and that
@@ -270,7 +370,10 @@ Profile Switcher gives each Claude Code profile its own browser profile:
   it on disk, like the profile folder.
 - Not available on Windows (applications there do not run a command file
   given in `BROWSER`). Codex CLI and Gemini CLI open their sign-in pages
-  themselves and are not routed.
+  themselves and are not routed. Grok Build reads `BROWSER` on Linux only, so
+  its profiles are routed on Linux.
+- Cursor signs in through the system default browser; Profile Switcher cannot
+  route that.
 - Claude Desktop (including Desktop profiles) signs in through the system
   default browser; Profile Switcher cannot route that.
 

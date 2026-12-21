@@ -19,6 +19,23 @@ const POSIX_ENV_CANDIDATES = ['/usr/bin/env', '/bin/env'];
 // eslint-disable-next-line no-control-regex
 const UNSAFE_ARG = /[\u0000\n\r]/;
 
+/**
+ * Variables that describe Profile Switcher's own process on Linux, removed
+ * before a desktop application is started. An AppImage runtime sets the
+ * first four; an application that sees APPIMAGE may treat that file as its
+ * own (for example to update it). CHROME_DESKTOP would group the started
+ * application's windows under Profile Switcher's icon, and
+ * ELECTRON_RUN_AS_NODE would start an Electron application as plain Node.js.
+ */
+export const LINUX_HOST_VARIABLES = [
+  'APPIMAGE',
+  'APPDIR',
+  'ARGV0',
+  'OWD',
+  'CHROME_DESKTOP',
+  'ELECTRON_RUN_AS_NODE',
+] as const;
+
 export interface LaunchContext {
   profileId: string;
   launchId: string;
@@ -269,6 +286,29 @@ export class Launcher {
       const { pid } = await this.system.spawner.spawnDetached(plan.target, plan.args, {
         env: cloneEnv(this.system.env),
         cwd: pathApiFor('win32').dirname(plan.target),
+        ...(context.onExit && !plan.marker ? { onExit: context.onExit } : {}),
+      });
+      this.logger.info('launch.started', { method: 'direct', isolation: plan.isolation });
+      return this.report(plan, context, {
+        method: 'direct',
+        terminal: null,
+        pid: plan.marker ? null : pid,
+        tracking: plan.marker ? 'marker' : pid === null ? 'none' : 'child',
+      });
+    }
+    if (platform === 'linux') {
+      // The application binary (or AppImage) is started directly. With a
+      // marker, the profile's main process is found by its final argument:
+      // an AppImage runtime or a single-instance hand-off may exit or differ
+      // from the started process.
+      const env = applyEnvChanges(
+        this.system.env,
+        { set: {}, unset: [...LINUX_HOST_VARIABLES], prependPath: [] },
+        platform,
+      );
+      const { pid } = await this.system.spawner.spawnDetached(plan.target, plan.args, {
+        env,
+        cwd: this.system.homeDir,
         ...(context.onExit && !plan.marker ? { onExit: context.onExit } : {}),
       });
       this.logger.info('launch.started', { method: 'direct', isolation: plan.isolation });

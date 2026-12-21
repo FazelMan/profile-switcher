@@ -7,6 +7,26 @@ section matching the pushed tag as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Grok Build** profiles (xAI's terminal coding agent, `grok`): each profile
+  runs with its own `GROK_HOME` (configuration, sessions, and the sign-in in
+  `auth.json`). `XAI_API_KEY` is removed by default and `GROK_AUTH_PATH`
+  always, since it would move the sign-in out of the profile folder; an
+  external auth provider (`GROK_AUTH_PROVIDER_COMMAND`) marks profiles Needs
+  verification. On Linux each profile signs in through its own browser
+  profile.
+- **Cursor** profiles: each profile opens the Cursor editor with its own data
+  folder (`--user-data-dir`, which keeps settings, chats, and the account
+  sign-in) and extensions folder (`--extensions-dir`), so several accounts can
+  run side by side. An optional folder is opened in Cursor. macOS, Windows, and
+  Linux (.deb/.rpm package or AppImage).
+
+### Changed
+
+- Desktop applications can now be launched on Linux. They are started
+  directly, without Profile Switcher's own AppImage and Electron variables.
+
 ## [0.3.0] - 2026-10-10
 
 ### Added

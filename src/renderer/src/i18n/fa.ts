@@ -118,6 +118,30 @@ const messages: Record<MessageCode, string> = {
   'compat.geminiCli.limitation.encryptedStorage': `اگر ${ltr('GEMINI_FORCE_ENCRYPTED_FILE_STORAGE=true')} تنظیم شده باشد، Gemini CLI ورود را در یک مورد keychain سیستم نگه می‌دارد که بین همهٔ پروفایل‌ها مشترک است؛ در این حالت پروفایل‌ها «نیاز به بررسی» نشان داده می‌شوند.`,
   'compat.geminiCli.limitation.noStatus':
     'Gemini CLI فرمانی برای گزارش وضعیت ورود ندارد، پس Profile Switcher نمی‌تواند بررسی کند هر پروفایل از کدام حساب استفاده می‌کند. این را داخل Gemini CLI ببینید.',
+  'compat.grokBuild.guarantee.credentials': `ورودی که در این پروفایل از راه مرورگر یا کد دستگاه انجام شود، همراه با تنظیمات، جلسه‌ها و حافظهٔ پروفایل، در همین پوشه (${ltr('auth.json')}) ذخیره می‌شود. Grok Build از keychain سیستم استفاده نمی‌کند.`,
+  'compat.grokBuild.guidance.signIn': `پروفایل را اجرا کنید و وقتی Grok خواست وارد شوید (یا داخل آن ${ltr('grok login')} را اجرا کنید). هر پروفایل جداگانه وارد می‌شود.`,
+  'compat.grokBuild.limitation.signInBrowser':
+    'صفحهٔ ورود، هر حساب xAI را که مرورگر با آن وارد شده است تأیید می‌کند. در لینوکس، Profile Switcher آن را در پروفایل مرورگر مخصوص همین پروفایل باز می‌کند؛ در macOS و ویندوز در مرورگر پیش‌فرض شما باز می‌شود، پس پیش از تأیید، حساب را بررسی کنید.',
+  'compat.grokBuild.limitation.noStatus': `Grok Build فرمانی برای گزارش وضعیت ورود ندارد، پس Profile Switcher نمی‌تواند بررسی کند هر پروفایل از کدام حساب استفاده می‌کند. این را داخل Grok با ${ltr('/status')} ببینید.`,
+  'compat.cursor.isolated.summary': `پوشه‌های جداگانه برای داده و افزونه‌ها با گزینه‌های ${ltr('--user-data-dir')} و ${ltr('--extensions-dir')} خود Cursor. Cursor نسخهٔ {version} شناسایی شد.`,
+  'compat.cursor.shared.summary': 'Cursor را با پوشهٔ دادهٔ معمولش باز می‌کند. مجزا نیست.',
+  'compat.cursor.shared.limitation':
+    'تنظیمات، گفت‌وگوها، افزونه‌ها و حساب واردشده با هر پنجرهٔ دیگر Cursor که از پوشهٔ دادهٔ معمول استفاده می‌کند مشترک است.',
+  'compat.cursor.guarantee.folders':
+    'Cursor تنظیمات، گفت‌وگوها، وضعیت برنامه (از جمله ورود ذخیره‌شده) و افزونه‌های این پروفایل را در پوشهٔ خود همین پروفایل نگه می‌دارد.',
+  'compat.cursor.guarantee.concurrent':
+    'هر پروفایل به‌صورت یک نمونهٔ جداگانه از Cursor باز می‌شود، پس پروفایل‌ها می‌توانند کنار هم اجرا شوند. اجرای یک پروفایل هیچ‌وقت پروفایل دیگری را تغییر نمی‌دهد؛ فقط در حالت جابه‌جایی و پس از تأیید شما بسته می‌شود.',
+  'compat.cursor.guarantee.untouched':
+    'Profile Switcher هیچ‌وقت چیزی را داخل این پوشه نمی‌خواند، تغییر نمی‌دهد یا کپی نمی‌کند.',
+  'compat.cursor.limitation.signInLocation': `Cursor گزینهٔ ${ltr('--user-data-dir')} را برای اجرای نمونه‌های جداگانه مستند کرده است، اما مستند نکرده که ورود حساب را کجا نگه می‌دارد. پس از ورود، حساب هر پروفایل را بررسی کنید (Cursor Settings ← Account).`,
+  'compat.cursor.limitation.signInBrowser':
+    'Cursor صفحهٔ ورود را در مرورگر پیش‌فرض شما باز می‌کند و آن صفحه هر حساب cursor.com را که مرورگر با آن وارد شده است تأیید می‌کند. پیش از تأیید، مطمئن شوید مرورگر حساب درست را نشان می‌دهد.',
+  'compat.cursor.limitation.sharedHome': `هر چیزی که Cursor بیرون از این پوشه‌ها نگه می‌دارد بین همهٔ پروفایل‌ها مشترک است؛ مثلاً سرورهای MCP سراسری در ${ltr('~/.cursor/mcp.json')}، عامل خط فرمان Cursor و موارد keychain سیستم.`,
+  'compat.cursor.guidance.install': `Cursor را از cursor.com نصب کنید و سپس شناسایی را تازه کنید. در لینوکس، بستهٔ ${ltr('.deb')} یا ${ltr('.rpm')} را نصب کنید یا فایل AppImage را در ${ltr('~/Applications')} بگذارید.`,
+  'compat.cursor.guidance.signIn':
+    'پروفایل را باز کنید و از صفحهٔ خوشامد Cursor یا Cursor Settings ← Account وارد شوید. هر پروفایل جداگانه وارد می‌شود.',
+  'compat.cursor.guidance.check':
+    'هر بار فقط در یک پروفایل وارد شوید، سپس هر پروفایل را دوباره باز کنید و مطمئن شوید حساب خودش را نشان می‌دهد.',
   'compat.appNotFound.summary': '{app} روی این رایانه پیدا نشد.',
   'compat.unknownApp.summary':
     'این پروفایل برای برنامه‌ای («{app}») است که این نسخهٔ Profile Switcher از آن پشتیبانی نمی‌کند.',
@@ -136,6 +160,8 @@ const messages: Record<MessageCode, string> = {
   'mechanism.claudeDesktop.experimental': `${ltr('--user-data-dir')} (مستندنشده · آزمایشی)`,
   'mechanism.codexCli': `${ltr('CODEX_HOME')} (مستندشده توسط OpenAI)`,
   'mechanism.geminiCli': `${ltr('GEMINI_CLI_HOME')} (مستندشده توسط Google)`,
+  'mechanism.grokBuild': `${ltr('GROK_HOME')} (مستندشده توسط xAI)`,
+  'mechanism.cursor': `${ltr('--user-data-dir')} (گزینهٔ خود Cursor)`,
   'launch.note.terminalOpened': 'یک پنجرهٔ ترمینال برای این پروفایل باز شد.',
   'launch.note.processStarted': 'فرایند برنامه اجرا شد.',
   'launch.note.sharedLaunch': 'این اجرا از ورود مشترک برنامه استفاده می‌کند.',
@@ -455,6 +481,8 @@ export const fa: Catalog = {
       allowNonEmptyHelp: 'Profile Switcher هرگز فایل‌های موجود را تغییر نمی‌دهد یا حذف نمی‌کند.',
       workingDirectory: 'شروع در پوشهٔ',
       workingDirectoryHelp: 'پوشه‌ای که ترمینال در آن باز می‌شود. پیش‌فرض، پوشهٔ خانگی شماست.',
+      workingDirectoryHelpDesktop:
+        'پوشه‌ای که {app} هنگام اجرای این پروفایل باز می‌کند. اگر خالی بماند، {app} مثل همیشه باز می‌شود.',
       advanced: 'پیشرفته',
       inheritCredentialEnv: 'عبور دادن متغیرهای محیطی اعتبارنامه',
       inheritCredentialEnvHelp: `به‌طور پیش‌فرض خاموش است. اگر روشن باشد، متغیرهایی مانند ${ltr('ANTHROPIC_API_KEY')} به برنامه می‌رسند و بر ورود خود این پروفایل اولویت پیدا می‌کنند.`,

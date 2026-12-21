@@ -28,7 +28,12 @@ import type {
   VerificationReport,
 } from '@shared/ipc';
 import type { AdapterRegistry } from '../adapters/registry';
-import type { AppAdapter, LaunchPlan, ProfileFsState } from '../adapters/types';
+import {
+  browserVariableUsable,
+  type AppAdapter,
+  type LaunchPlan,
+  type ProfileFsState,
+} from '../adapters/types';
 import { promises as fs } from 'node:fs';
 import {
   buildBrowserOpener,
@@ -279,7 +284,7 @@ export class ProfileService {
       supportsCopyCommand: adapter.supportsCopyCommand,
       copyCommandShells: adapter.shellsFor?.(this.deps.system.platform) ?? [],
       signInBrowser:
-        adapter.honorsBrowserVariable === true &&
+        browserVariableUsable(adapter, this.deps.system.platform) &&
         this.signInBrowsersSupported() &&
         this.signInBrowser(settings) !== null,
       desktopCompanion: (() => {
@@ -664,15 +669,20 @@ export class ProfileService {
     adapter: AppAdapter,
     plan: LaunchPlan,
   ): Promise<LaunchPlan> {
-    if (plan.type !== 'cli' || !adapter.honorsBrowserVariable) return plan;
+    const { platform } = this.deps.system;
+    if (plan.type !== 'cli' || !browserVariableUsable(adapter, platform)) return plan;
     if (profile.storage.kind === 'app-default') return plan;
     const browser = this.signInBrowser(this.settings());
     if (!browser) return plan;
-    const p = pathApiFor(this.deps.system.platform);
+    const p = pathApiFor(platform);
+    const opener = p.join(this.deps.paths.launchersDir, `${profile.id}.browser.sh`);
+    if (!browserVariableUsable(adapter, platform, opener)) {
+      this.deps.logger.warn('launch.sign-in-browser-skipped', { reason: 'opener-path' });
+      return plan;
+    }
     const browserDir = p.join(this.deps.paths.profilesRoot, '_browser', profile.id);
     await createPrivateDirectory(browserDir);
     await fs.mkdir(this.deps.paths.launchersDir, { recursive: true, mode: 0o700 });
-    const opener = p.join(this.deps.paths.launchersDir, `${profile.id}.browser.sh`);
     await writeFileAtomic(
       opener,
       buildBrowserOpener(browser, browserDir, this.deps.system.platform),

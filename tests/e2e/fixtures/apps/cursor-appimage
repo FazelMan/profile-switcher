@@ -1,0 +1,25 @@
+#!/bin/sh
+# Stand-in for a Cursor AppImage used by automated tests. It never contacts
+# any service. Like Cursor it takes --user-data-dir and --extensions-dir,
+# "signs in" by writing into its own data folder, and keeps running like an
+# open window until a .fake-stop file appears in that folder or it is asked
+# to quit.
+data=""
+extensions=""
+for arg in "$@"; do
+  case "$arg" in
+    --user-data-dir=*) data="${arg#--user-data-dir=}" ;;
+    --extensions-dir=*) extensions="${arg#--extensions-dir=}" ;;
+  esac
+done
+if [ -n "$PS_E2E_RECORD_FILE" ]; then
+  printf '{"pid":%s,"dataDir":"%s","extensionsDir":"%s","appimage":"%s"}\n' "$$" "$data" "$extensions" "${APPIMAGE:-}" >> "$PS_E2E_RECORD_FILE"
+fi
+[ -n "$data" ] || data="$HOME/.config/Cursor"
+mkdir -p "$data/User/globalStorage"
+printf '{"cursorAuth/cachedEmail":"fake@example.invalid"}\n' > "$data/User/globalStorage/state.json"
+[ -n "$extensions" ] && mkdir -p "$extensions"
+trap 'exit 0' TERM
+i=0
+while [ "$i" -lt 1200 ] && [ ! -e "$data/.fake-stop" ]; do sleep 0.25; i=$((i + 1)); done
+exit 0

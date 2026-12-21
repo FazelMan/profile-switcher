@@ -1,7 +1,9 @@
 import { ClaudeCodeAdapter } from './claude-code';
 import { ClaudeDesktopAdapter } from './claude-desktop';
 import { createCodexCliAdapter } from './codex-cli';
+import { CursorAdapter } from './cursor';
 import { createGeminiCliAdapter } from './gemini-cli';
+import { createGrokBuildAdapter } from './grok-build';
 import type { AppAdapter } from './types';
 
 /**
@@ -36,5 +38,7 @@ export function createDefaultRegistry(): AdapterRegistry {
     new ClaudeDesktopAdapter(),
     createCodexCliAdapter(),
     createGeminiCliAdapter(),
+    createGrokBuildAdapter(),
+    new CursorAdapter(),
   ]);
 }

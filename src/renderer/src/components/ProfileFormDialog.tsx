@@ -394,7 +394,11 @@ export function ProfileFormDialog({ mode, onClose }: { mode: ProfileFormMode; on
                 </Button>
               )}
             </div>
-            <p className="field-help">{ui.form.workingDirectoryHelp}</p>
+            <p className="field-help">
+              {app.kind === 'desktop'
+                ? format(ui.form.workingDirectoryHelpDesktop, { app: app.displayName })
+                : ui.form.workingDirectoryHelp}
+            </p>
           </div>
         )}
 
